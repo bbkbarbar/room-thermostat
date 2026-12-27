@@ -1,0 +1,10 @@
+{
+  "domain": "room_thermostat",
+  "name": "Room Thermostat",
+  "documentation": "https://github.com/bbkbarbar/room-thermostat",
+  "issue_tracker": "https://github.com/bbkbarbar/room-thermostat/issues",
+  "requirements": [],
+  "codeowners": ["@bbkbarbar"],
+  "iot_class": "local_polling",
+  "version": "1.0.0"
+}
