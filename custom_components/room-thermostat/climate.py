@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 from typing import Any
 
 from homeassistant.components.climate import (
@@ -50,6 +51,8 @@ from .const import (
     PRESET_VENTILATION,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 ATTR_TARGET_TEMP_HIGH = "target_temp_high"
 ATTR_TARGET_TEMP_LOW = "target_temp_low"
 
@@ -95,6 +98,7 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
 
         self._hvac_mode: HVACMode = HVACMode.HEAT_COOL
         self._preset_mode: str = PRESET_NONE
+        self._preset_before_ventilation: str | None = None
         self._cur_temp: float | None = None
         self._cur_humidity: float | None = None
 
@@ -166,6 +170,29 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             return HVACAction.COOLING
         return HVACAction.IDLE
 
+    def _remaining_cycle_lock_seconds(self) -> int:
+        if (
+            self._min_cycle_duration.total_seconds() <= 0
+            or self._last_switch_time is None
+        ):
+            return 0
+        elapsed = (dt_util.utcnow() - self._last_switch_time).total_seconds()
+        remaining = self._min_cycle_duration.total_seconds() - elapsed
+        return max(0, int(round(remaining)))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "saved_none_low": self._saved_none_low,
+            "saved_none_high": self._saved_none_high,
+            "preset_before_ventilation": self._preset_before_ventilation,
+            "triggered_openings": sorted(self._triggered_openings),
+            "last_switch_time": (
+                self._last_switch_time.isoformat() if self._last_switch_time else None
+            ),
+            "remaining_cycle_lock_seconds": self._remaining_cycle_lock_seconds(),
+        }
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
 
@@ -178,6 +205,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 self._saved_none_low = float(attrs["saved_none_low"])
             if "saved_none_high" in attrs:
                 self._saved_none_high = float(attrs["saved_none_high"])
+            if (prev_p := attrs.get("preset_before_ventilation")) in self._attr_preset_modes:
+                self._preset_before_ventilation = prev_p
             if (pm := attrs.get("preset_mode")) in self._attr_preset_modes:
                 self._preset_mode = pm
             if self._preset_mode == PRESET_NONE:
@@ -214,14 +243,6 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
 
         self._read_initial_sensors()
         await self._async_control_climate()
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return {
-            "saved_none_low": self._saved_none_low,
-            "saved_none_high": self._saved_none_high,
-            "triggered_openings": list(self._triggered_openings),
-        }
 
     def _read_initial_sensors(self) -> None:
         s = self.hass.states.get(self._sensor_entity_id)
@@ -267,7 +288,13 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         await self._async_control_climate(force=True)
         self.async_write_ha_state()
 
-    async def async_set_preset_mode(self, preset_mode: str) -> None:
+    async def async_set_preset_mode(
+        self, preset_mode: str, *, _from_opening: bool = False
+    ) -> None:
+        if not _from_opening and preset_mode != PRESET_VENTILATION:
+            # Kézi preset váltáskor töröljük a korábbi szellőztetés előtti emléket
+            self._preset_before_ventilation = None
+
         if preset_mode == PRESET_NONE:
             self._preset_mode = PRESET_NONE
             self._target_temp_low = self._saved_none_low
@@ -332,7 +359,18 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 self._open_timers.pop(entity_id, None)
                 self._triggered_openings.add(entity_id)
                 if self._preset_mode != PRESET_VENTILATION:
-                    self.hass.async_create_task(self.async_set_preset_mode(PRESET_VENTILATION))
+                    self._preset_before_ventilation = self._preset_mode
+                    _LOGGER.debug(
+                        "%s: %s nyitva maradt, átváltás szellőztetésre (előző preset: %s)",
+                        self._attr_name,
+                        entity_id,
+                        self._preset_before_ventilation,
+                    )
+                    self.hass.async_create_task(
+                        self.async_set_preset_mode(PRESET_VENTILATION, _from_opening=True)
+                    )
+                else:
+                    self.async_write_ha_state()
 
             if open_delay.total_seconds() > 0:
                 self._open_timers[entity_id] = async_call_later(
@@ -346,7 +384,18 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 self._close_timers.pop(entity_id, None)
                 self._triggered_openings.discard(entity_id)
                 if not self._triggered_openings and self._preset_mode == PRESET_VENTILATION:
-                    self.hass.async_create_task(self.async_set_preset_mode(PRESET_NONE))
+                    restore_preset = self._preset_before_ventilation or PRESET_NONE
+                    self._preset_before_ventilation = None
+                    _LOGGER.debug(
+                        "%s: minden nyílászáró bezárult, visszaállás presetre: %s",
+                        self._attr_name,
+                        restore_preset,
+                    )
+                    self.hass.async_create_task(
+                        self.async_set_preset_mode(restore_preset, _from_opening=True)
+                    )
+                else:
+                    self.async_write_ha_state()
 
             if close_delay.total_seconds() > 0:
                 self._close_timers[entity_id] = async_call_later(
@@ -356,9 +405,9 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 _on_close_timeout(None)
 
     def _can_switch(self, force: bool) -> bool:
-        if force or self._min_cycle_duration.total_seconds() == 0 or not self._last_switch_time:
+        if force or self._remaining_cycle_lock_seconds() == 0:
             return True
-        return (dt_util.utcnow() - self._last_switch_time) >= self._min_cycle_duration
+        return False
 
     async def _async_control_climate(self, force: bool = False) -> None:
         if self._hvac_mode == HVACMode.OFF or self._cur_temp is None:
