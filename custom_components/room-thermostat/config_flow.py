@@ -89,6 +89,12 @@ def _base_schema(defaults: dict[str, Any]) -> vol.Schema:
 
 def _presets_schema(defaults: dict[str, Any]) -> vol.Schema:
     preset_defaults = defaults.get(CONF_PRESET_TEMPS, {})
+    base_defaults = {
+        "eco": {"low": 22.5, "high": 26.5},
+        "away": {"low": 23.0, "high": 26.5},
+        "ventilation": {"low": 21.0, "high": 27.0},
+        "night": {"low": 22.8, "high": 26.7},
+    }
     fields: dict[Any, Any] = {}
     for preset in CONFIGURABLE_PRESETS:
         p = preset_defaults.get(preset, {})

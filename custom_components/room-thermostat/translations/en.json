@@ -3,40 +3,70 @@
     "step": {
       "user": {
         "title": "Room Thermostat – Basic settings",
+        "description": "Select the room temperature sensor, heating/cooling switches, and control parameters.",
         "data": {
           "name": "Thermostat name",
-          "target_sensor": "Temperature sensor",
-          "humidity_sensor": "Humidity sensor (optional)",
-          "heater": "Heater switch (switch / input_boolean)",
-          "cooler": "Cooler switch (switch / input_boolean)",
+          "target_sensor": "Room temperature sensor",
+          "humidity_sensor": "Room humidity sensor (optional)",
+          "heater": "Heater switch entity",
+          "cooler": "Cooler switch entity",
           "min_temp": "Minimum temperature (°C)",
           "max_temp": "Maximum temperature (°C)",
           "cold_tolerance": "Cold tolerance (°C)",
           "hot_tolerance": "Hot tolerance (°C)",
-          "min_cycle_duration": "Min. cycle duration (seconds)"
+          "min_cycle_duration": "Minimum cycle duration (s)"
+        },
+        "data_description": {
+          "name": "Display name of the thermostat in Home Assistant (e.g., Living Room).",
+          "target_sensor": "The 'sensor' (temperature) measuring the current room temperature.",
+          "humidity_sensor": "Optional 'sensor' (humidity) shown on the thermostat card.",
+          "heater": "A 'switch' or 'input_boolean' turned ON when heating and OFF when idle.",
+          "cooler": "A 'switch' or 'input_boolean' turned ON when cooling and OFF when idle.",
+          "min_temp": "Lowest selectable target temperature on the thermostat card.",
+          "max_temp": "Highest selectable target temperature on the thermostat card.",
+          "cold_tolerance": "Offset below target to turn heating ON (and cooling OFF). Step: 0.1 °C.",
+          "hot_tolerance": "Offset above target to turn heating OFF (and cooling ON). Step: 0.1 °C.",
+          "min_cycle_duration": "Minimum seconds between switching actions (compressor protection)."
         }
       },
       "presets": {
         "title": "Preset temperatures",
+        "description": "Set fixed heating (low) and cooling (high) targets for each preset. The 'Normal' preset remembers your last adjusted values.",
         "data": {
-          "eco_low": "Eco – heat (°C)",
-          "eco_high": "Eco – cool (°C)",
-          "away_low": "Away – heat (°C)",
-          "away_high": "Away – cool (°C)",
-          "ventilation_low": "Ventilation – heat (°C)",
-          "ventilation_high": "Ventilation – cool (°C)",
-          "night_low": "Night – heat (°C)",
-          "night_high": "Night – cool (°C)"
+          "eco_low": "Eco – heat target (°C)",
+          "eco_high": "Eco – cool target (°C)",
+          "away_low": "Away – heat target (°C)",
+          "away_high": "Away – cool target (°C)",
+          "ventilation_low": "Ventilation – heat target (°C)",
+          "ventilation_high": "Ventilation – cool target (°C)",
+          "night_low": "Night – heat target (°C)",
+          "night_high": "Night – cool target (°C)"
+        },
+        "data_description": {
+          "eco_low": "Heating threshold in Eco mode.",
+          "eco_high": "Cooling threshold in Eco mode.",
+          "away_low": "Heating threshold in Away mode.",
+          "away_high": "Cooling threshold in Away mode.",
+          "ventilation_low": "Heating threshold in Ventilation mode (e.g., low value to avoid heating while airing).",
+          "ventilation_high": "Cooling threshold in Ventilation mode (e.g., high value to avoid cooling while airing).",
+          "night_low": "Heating threshold in Night mode.",
+          "night_high": "Cooling threshold in Night mode."
         }
       },
       "openings": {
         "title": "Add window / door sensor",
-        "description": "Leave the sensor empty if you do not want opening detection.",
+        "description": "Select a window or door sensor for this room. Leave empty and submit to skip.",
         "data": {
           "entity_id": "Window / door sensor",
-          "open_delay_minutes": "Open delay (minutes) -> Ventilation",
-          "close_delay_minutes": "Close delay (minutes) -> Normal",
+          "open_delay_minutes": "Open delay (minutes)",
+          "close_delay_minutes": "Close delay (minutes)",
           "add_another": "Add another opening sensor"
+        },
+        "data_description": {
+          "entity_id": "A 'binary_sensor' entity (opening sensor). ON = open, OFF = closed.",
+          "open_delay_minutes": "Minutes the sensor must stay open before switching to 'Ventilation'.",
+          "close_delay_minutes": "Minutes after closing before returning to 'Normal'.",
+          "add_another": "Enable to add another window/door sensor after saving this one."
         }
       }
     }
@@ -45,46 +75,80 @@
     "step": {
       "init": {
         "title": "Thermostat settings",
+        "description": "Modify room sensors, switches, and tolerances.",
         "data": {
           "name": "Thermostat name",
-          "target_sensor": "Temperature sensor",
-          "humidity_sensor": "Humidity sensor (optional)",
-          "heater": "Heater switch (switch / input_boolean)",
-          "cooler": "Cooler switch (switch / input_boolean)",
+          "target_sensor": "Room temperature sensor",
+          "humidity_sensor": "Room humidity sensor (optional)",
+          "heater": "Heater switch entity",
+          "cooler": "Cooler switch entity",
           "min_temp": "Minimum temperature (°C)",
           "max_temp": "Maximum temperature (°C)",
           "cold_tolerance": "Cold tolerance (°C)",
           "hot_tolerance": "Hot tolerance (°C)",
-          "min_cycle_duration": "Min. cycle duration (seconds)"
+          "min_cycle_duration": "Minimum cycle duration (s)"
+        },
+        "data_description": {
+          "name": "Display name of the thermostat in Home Assistant.",
+          "target_sensor": "The 'sensor' (temperature) measuring the current room temperature.",
+          "humidity_sensor": "Optional 'sensor' (humidity) shown on the thermostat card.",
+          "heater": "A 'switch' or 'input_boolean' turned ON when heating and OFF when idle.",
+          "cooler": "A 'switch' or 'input_boolean' turned ON when cooling and OFF when idle.",
+          "min_temp": "Lowest selectable target temperature on the thermostat card.",
+          "max_temp": "Highest selectable target temperature on the thermostat card.",
+          "cold_tolerance": "Offset below target to turn heating ON (and cooling OFF). Step: 0.1 °C.",
+          "hot_tolerance": "Offset above target to turn heating OFF (and cooling ON). Step: 0.1 °C.",
+          "min_cycle_duration": "Minimum seconds between switching actions (compressor protection)."
         }
       },
       "presets": {
         "title": "Preset temperatures",
+        "description": "Set fixed heating (low) and cooling (high) targets for each preset.",
         "data": {
-          "eco_low": "Eco – heat (°C)",
-          "eco_high": "Eco – cool (°C)",
-          "away_low": "Away – heat (°C)",
-          "away_high": "Away – cool (°C)",
-          "ventilation_low": "Ventilation – heat (°C)",
-          "ventilation_high": "Ventilation – cool (°C)",
-          "night_low": "Night – heat (°C)",
-          "night_high": "Night – cool (°C)"
+          "eco_low": "Eco – heat target (°C)",
+          "eco_high": "Eco – cool target (°C)",
+          "away_low": "Away – heat target (°C)",
+          "away_high": "Away – cool target (°C)",
+          "ventilation_low": "Ventilation – heat target (°C)",
+          "ventilation_high": "Ventilation – cool target (°C)",
+          "night_low": "Night – heat target (°C)",
+          "night_high": "Night – cool target (°C)"
+        },
+        "data_description": {
+          "eco_low": "Heating threshold in Eco mode.",
+          "eco_high": "Cooling threshold in Eco mode.",
+          "away_low": "Heating threshold in Away mode.",
+          "away_high": "Cooling threshold in Away mode.",
+          "ventilation_low": "Heating threshold in Ventilation mode.",
+          "ventilation_high": "Cooling threshold in Ventilation mode.",
+          "night_low": "Heating threshold in Night mode.",
+          "night_high": "Cooling threshold in Night mode."
         }
       },
       "openings_menu": {
         "title": "Openings",
-        "description": "Current list: {current_openings}",
+        "description": "Currently configured sensors: {current_openings}",
         "data": {
           "reset_openings": "Re-enter openings list"
+        },
+        "data_description": {
+          "reset_openings": "Enable to clear and re-add the window/door sensors for this room."
         }
       },
       "openings": {
         "title": "Add window / door sensor",
+        "description": "Select a window or door sensor for this room.",
         "data": {
           "entity_id": "Window / door sensor",
-          "open_delay_minutes": "Open delay (minutes) -> Ventilation",
-          "close_delay_minutes": "Close delay (minutes) -> Normal",
+          "open_delay_minutes": "Open delay (minutes)",
+          "close_delay_minutes": "Close delay (minutes)",
           "add_another": "Add another opening sensor"
+        },
+        "data_description": {
+          "entity_id": "A 'binary_sensor' entity (opening sensor). ON = open, OFF = closed.",
+          "open_delay_minutes": "Minutes the sensor must stay open before switching to 'Ventilation'.",
+          "close_delay_minutes": "Minutes after closing before returning to 'Normal'.",
+          "add_another": "Enable to add another window/door sensor after saving this one."
         }
       }
     }
