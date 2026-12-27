@@ -52,8 +52,8 @@ Minden beállítás utólag bármikor módosítható az integráció kártyájá
 
 | Üzemmód / Esemény | Viselkedés |
 | :--- | :--- |
-| **`heat` (Fűtés)** | Bekapcsolja a `heater` entitást, ha $T \le T_{\text{low}} - \text{cold\_tolerance}$. Kikapcsolja, ha $T \ge T_{\text{low}} + \text{hot\_tolerance}$. |
-| **`cool` (Hűtés)** | Bekapcsolja a `cooler` entitást, ha $T \ge T_{\text{high}} + \text{hot\_tolerance}$. Kikapcsolja, ha $T \le T_{\text{high}} - \text{cold\_tolerance}$. |
+| **`heat` (Fűtés)** | Bekapcsolja a `heater` entitást, ha `hőmérséklet <= cél_low - cold_tolerance`. Kikapcsolja, ha `hőmérséklet >= cél_low + hot_tolerance`. |
+| **`cool` (Hűtés)** | Bekapcsolja a `cooler` entitást, ha `hőmérséklet >= cél_high + hot_tolerance`. Kikapcsolja, ha `hőmérséklet <= cél_high - cold_tolerance`. |
 | **`heat_cool` (Auto)** | Mindkét határértéket figyeli; ha az egyik kapcsoló bekapcsol, biztosítja, hogy a másik ki legyen kapcsolva. |
 | **`Normál` preset** | Az UI-on módosított célhőfokokat elmenti, és újraindítás után is visszaállítja. |
 | **Egyéb presetek** | Aktiváláskor mindig a Config/Options Flow-ban megadott fix értékeket veszik fel. |
