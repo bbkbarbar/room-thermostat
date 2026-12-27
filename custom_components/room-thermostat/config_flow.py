@@ -5,211 +5,224 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
-    DOMAIN,
-    CONF_CHEAP_POWER_SENSOR,
+    CONFIGURABLE_PRESETS,
+    CONF_CLOSE_DELAY,
     CONF_COLD_TOLERANCE,
-    CONF_ECO_TEMP,
+    CONF_COOLER,
     CONF_HEATER,
     CONF_HOT_TOLERANCE,
+    CONF_HUMIDITY_SENSOR,
     CONF_MAX_TEMP,
     CONF_MIN_CYCLE_DURATION,
     CONF_MIN_TEMP,
-    CONF_NAME,
-    CONF_NIGHT_START,
-    CONF_OUTDOOR_SENSOR,
-    CONF_OUTDOOR_TEMP_THRESHOLD,
-    CONF_OVERHEAT,
-    CONF_OVERHEAT_BOOST_MAX,
-    CONF_OVERHEAT_BOOST_MIN,
-    CONF_OVERHEAT_MAX,
-    CONF_OVERHEAT_MIN,
-    CONF_OVERHEAT_NIGHT,
-    CONF_RESTORE_TIME_COLD,
-    CONF_RESTORE_TIME_WARM,
+    CONF_OPEN_DELAY,
+    CONF_OPENING_ENTITY,
+    CONF_OPENINGS,
+    CONF_PRESET_TEMPS,
     CONF_SENSOR,
-    CONF_TARGET_TEMP_STEP,
     DEFAULT_COLD_TOLERANCE,
-    DEFAULT_ECO_TEMP,
+    DEFAULT_HIGH_TEMP,
     DEFAULT_HOT_TOLERANCE,
+    DEFAULT_LOW_TEMP,
     DEFAULT_MAX_TEMP,
     DEFAULT_MIN_CYCLE_DURATION,
     DEFAULT_MIN_TEMP,
-    DEFAULT_NAME,
-    DEFAULT_NIGHT_START,
-    DEFAULT_OUTDOOR_TEMP_THRESHOLD,
-    DEFAULT_OVERHEAT,
-    DEFAULT_OVERHEAT_BOOST_MAX,
-    DEFAULT_OVERHEAT_BOOST_MIN,
-    DEFAULT_OVERHEAT_MAX,
-    DEFAULT_OVERHEAT_MIN,
-    DEFAULT_OVERHEAT_NIGHT,
-    DEFAULT_RESTORE_TIME_COLD,
-    DEFAULT_RESTORE_TIME_WARM,
-    DEFAULT_TARGET_TEMP_STEP,
+    DOMAIN,
 )
 
 
-def _build_schema(defaults: dict[str, Any]) -> vol.Schema:
+def _base_schema(defaults: dict[str, Any]) -> vol.Schema:
     return vol.Schema(
         {
-            vol.Required(CONF_NAME, default=defaults.get(CONF_NAME, DEFAULT_NAME)): str,
+            vol.Required(CONF_NAME, default=defaults.get(CONF_NAME, "Szoba termosztát")): str,
             vol.Required(CONF_SENSOR, default=defaults.get(CONF_SENSOR)): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor")
+                selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
+            ),
+            vol.Optional(
+                CONF_HUMIDITY_SENSOR,
+                default=defaults.get(CONF_HUMIDITY_SENSOR),
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="humidity")
             ),
             vol.Required(CONF_HEATER, default=defaults.get(CONF_HEATER)): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["switch", "input_boolean"])
             ),
-            vol.Optional(
-                CONF_CHEAP_POWER_SENSOR,
-                default=defaults.get(CONF_CHEAP_POWER_SENSOR),
-            ): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="binary_sensor")
-            ),
-            vol.Optional(
-                CONF_OUTDOOR_SENSOR,
-                default=defaults.get(CONF_OUTDOOR_SENSOR),
-            ): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor")
+            vol.Required(CONF_COOLER, default=defaults.get(CONF_COOLER)): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["switch", "input_boolean"])
             ),
             vol.Required(
-                CONF_OUTDOOR_TEMP_THRESHOLD,
-                default=defaults.get(
-                    CONF_OUTDOOR_TEMP_THRESHOLD, DEFAULT_OUTDOOR_TEMP_THRESHOLD
-                ),
-            ): vol.Coerce(float),
+                CONF_MIN_TEMP, default=defaults.get(CONF_MIN_TEMP, DEFAULT_MIN_TEMP)
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=5, max=30, step=0.5, mode="box")
+            ),
             vol.Required(
-                CONF_NIGHT_START,
-                default=defaults.get(CONF_NIGHT_START, DEFAULT_NIGHT_START),
-            ): selector.TimeSelector(),
-            vol.Required(
-                CONF_RESTORE_TIME_COLD,
-                default=defaults.get(CONF_RESTORE_TIME_COLD, DEFAULT_RESTORE_TIME_COLD),
-            ): selector.TimeSelector(),
-            vol.Required(
-                CONF_RESTORE_TIME_WARM,
-                default=defaults.get(CONF_RESTORE_TIME_WARM, DEFAULT_RESTORE_TIME_WARM),
-            ): selector.TimeSelector(),
-            vol.Required(
-                CONF_OVERHEAT,
-                default=defaults.get(CONF_OVERHEAT, DEFAULT_OVERHEAT),
-            ): vol.Coerce(float),
-            vol.Required(
-                CONF_OVERHEAT_NIGHT,
-                default=defaults.get(CONF_OVERHEAT_NIGHT, DEFAULT_OVERHEAT_NIGHT),
-            ): vol.Coerce(float),
-            vol.Required(
-                CONF_OVERHEAT_MIN,
-                default=defaults.get(CONF_OVERHEAT_MIN, DEFAULT_OVERHEAT_MIN),
-            ): vol.Coerce(float),
-            vol.Required(
-                CONF_OVERHEAT_MAX,
-                default=defaults.get(CONF_OVERHEAT_MAX, DEFAULT_OVERHEAT_MAX),
-            ): vol.Coerce(float),
-            vol.Required(
-                CONF_OVERHEAT_BOOST_MIN,
-                default=defaults.get(CONF_OVERHEAT_BOOST_MIN, DEFAULT_OVERHEAT_BOOST_MIN),
-            ): vol.Coerce(float),
-            vol.Required(
-                CONF_OVERHEAT_BOOST_MAX,
-                default=defaults.get(CONF_OVERHEAT_BOOST_MAX, DEFAULT_OVERHEAT_BOOST_MAX),
-            ): vol.Coerce(float),
+                CONF_MAX_TEMP, default=defaults.get(CONF_MAX_TEMP, DEFAULT_MAX_TEMP)
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=10, max=35, step=0.5, mode="box")
+            ),
             vol.Required(
                 CONF_COLD_TOLERANCE,
                 default=defaults.get(CONF_COLD_TOLERANCE, DEFAULT_COLD_TOLERANCE),
-            ): vol.Coerce(float),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0.0, max=5.0, step=0.1, mode="box")
+            ),
             vol.Required(
                 CONF_HOT_TOLERANCE,
                 default=defaults.get(CONF_HOT_TOLERANCE, DEFAULT_HOT_TOLERANCE),
-            ): vol.Coerce(float),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0.0, max=5.0, step=0.1, mode="box")
+            ),
             vol.Required(
                 CONF_MIN_CYCLE_DURATION,
                 default=defaults.get(CONF_MIN_CYCLE_DURATION, DEFAULT_MIN_CYCLE_DURATION),
-            ): vol.Coerce(int),
-            vol.Required(
-                CONF_MIN_TEMP,
-                default=defaults.get(CONF_MIN_TEMP, DEFAULT_MIN_TEMP),
-            ): vol.All(
-                vol.Coerce(float),
-                vol.Range(min=DEFAULT_MIN_TEMP, max=DEFAULT_MAX_TEMP),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=3600, step=10, mode="box")
             ),
-            vol.Required(
-                CONF_MAX_TEMP,
-                default=defaults.get(CONF_MAX_TEMP, DEFAULT_MAX_TEMP),
-            ): vol.All(
-                vol.Coerce(float),
-                vol.Range(min=DEFAULT_MIN_TEMP, max=DEFAULT_MAX_TEMP),
-            ),
-            vol.Required(
-                CONF_TARGET_TEMP_STEP,
-                default=defaults.get(CONF_TARGET_TEMP_STEP, DEFAULT_TARGET_TEMP_STEP),
-            ): vol.Coerce(float),
-            vol.Required(
-                CONF_ECO_TEMP,
-                default=defaults.get(CONF_ECO_TEMP, DEFAULT_ECO_TEMP),
-            ): vol.Coerce(float),
         }
     )
 
 
-def _validate_ranges(user_input: dict[str, Any]) -> dict[str, str]:
-    errors: dict[str, str] = {}
-    if float(user_input[CONF_MIN_TEMP]) >= float(user_input[CONF_MAX_TEMP]):
-        errors["base"] = "invalid_temp_range"
-    elif float(user_input[CONF_OVERHEAT_MIN]) >= float(user_input[CONF_OVERHEAT_MAX]):
-        errors["base"] = "invalid_temp_range"
-    elif float(user_input[CONF_OVERHEAT_BOOST_MIN]) >= float(user_input[CONF_OVERHEAT_BOOST_MAX]):
-        errors["base"] = "invalid_temp_range"
-    return errors
+def _presets_schema(defaults: dict[str, Any]) -> vol.Schema:
+    preset_defaults = defaults.get(CONF_PRESET_TEMPS, {})
+    fields: dict[Any, Any] = {}
+    for preset in CONFIGURABLE_PRESETS:
+        p = preset_defaults.get(preset, {})
+        fields[
+            vol.Required(f"{preset}_low", default=p.get("low", DEFAULT_LOW_TEMP))
+        ] = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=5, max=35, step=0.1, mode="box")
+        )
+        fields[
+            vol.Required(f"{preset}_high", default=p.get("high", DEFAULT_HIGH_TEMP))
+        ] = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=5, max=35, step=0.1, mode="box")
+        )
+    return vol.Schema(fields)
 
 
-class SmartFloorThermostatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Konfigurációs varázsló a Smart Floor Thermostat 3-hoz."""
+def _extract_presets(user_input: dict[str, Any]) -> dict[str, dict[str, float]]:
+    return {
+        preset: {
+            "low": float(user_input[f"{preset}_low"]),
+            "high": float(user_input[f"{preset}_high"]),
+        }
+        for preset in CONFIGURABLE_PRESETS
+    }
 
+
+def _opening_schema() -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Optional(CONF_OPENING_ENTITY): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="binary_sensor")
+            ),
+            vol.Optional(CONF_OPEN_DELAY, default=1): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=120, step=1, mode="box")
+            ),
+            vol.Optional(CONF_CLOSE_DELAY, default=1): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=120, step=1, mode="box")
+            ),
+            vol.Optional("add_another", default=False): bool,
+        }
+    )
+
+
+class RoomThermostatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None):
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = _validate_ranges(user_input)
-            if not errors:
-                return self.async_create_entry(
-                    title=user_input[CONF_NAME],
-                    data=user_input,
-                )
+    def __init__(self) -> None:
+        self._data: dict[str, Any] = {}
+        self._openings: list[dict[str, Any]] = []
 
-        return self.async_show_form(
-            step_id="user",
-            data_schema=_build_schema(user_input or {}),
-            errors=errors,
-        )
+    async def async_step_user(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            self._data.update(user_input)
+            return await self.async_step_presets()
+        return self.async_show_form(step_id="user", data_schema=_base_schema({}))
+
+    async def async_step_presets(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            self._data[CONF_PRESET_TEMPS] = _extract_presets(user_input)
+            return await self.async_step_openings()
+        return self.async_show_form(step_id="presets", data_schema=_presets_schema({}))
+
+    async def async_step_openings(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            if entity := user_input.get(CONF_OPENING_ENTITY):
+                self._openings.append(
+                    {
+                        CONF_OPENING_ENTITY: entity,
+                        CONF_OPEN_DELAY: int(user_input.get(CONF_OPEN_DELAY, 0)),
+                        CONF_CLOSE_DELAY: int(user_input.get(CONF_CLOSE_DELAY, 0)),
+                    }
+                )
+            if user_input.get("add_another"):
+                return self.async_show_form(step_id="openings", data_schema=_opening_schema())
+            self._data[CONF_OPENINGS] = self._openings
+            return self.async_create_entry(title=self._data[CONF_NAME], data=self._data)
+
+        return self.async_show_form(step_id="openings", data_schema=_opening_schema())
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: config_entries.ConfigEntry):
-        return SmartFloorThermostatOptionsFlowHandler(config_entry)
+        return RoomThermostatOptionsFlow(config_entry)
 
 
-class SmartFloorThermostatOptionsFlowHandler(config_entries.OptionsFlow):
-    """Beállítások módosítása a már létrehozott integrációhoz."""
-
+class RoomThermostatOptionsFlow(config_entries.OptionsFlow):
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        self._config_entry = config_entry
+        self._entry = config_entry
+        self._data: dict[str, Any] = {**config_entry.data, **config_entry.options}
+        self._openings: list[dict[str, Any]] = []
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
-        errors: dict[str, str] = {}
-        current = {**self._config_entry.data, **self._config_entry.options}
-
         if user_input is not None:
-            errors = _validate_ranges(user_input)
-            if not errors:
-                return self.async_create_entry(title="", data=user_input)
+            self._data.update(user_input)
+            return await self.async_step_presets()
+        return self.async_show_form(step_id="init", data_schema=_base_schema(self._data))
 
+    async def async_step_presets(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            self._data[CONF_PRESET_TEMPS] = _extract_presets(user_input)
+            return await self.async_step_openings_menu()
+        return self.async_show_form(step_id="presets", data_schema=_presets_schema(self._data))
+
+    async def async_step_openings_menu(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            if user_input.get("reset_openings"):
+                self._openings = []
+                return await self.async_step_openings()
+            return self.async_create_entry(title="", data=self._data)
+
+        existing = self._data.get(CONF_OPENINGS, [])
+        desc = ", ".join(
+            f"{o[CONF_OPENING_ENTITY]} (+{o[CONF_OPEN_DELAY]}p / -{o[CONF_CLOSE_DELAY]}p)"
+            for o in existing
+        ) or "Nincs beállítva"
         return self.async_show_form(
-            step_id="init",
-            data_schema=_build_schema(user_input or current),
-            errors=errors,
+            step_id="openings_menu",
+            data_schema=vol.Schema({vol.Optional("reset_openings", default=False): bool}),
+            description_placeholders={"current_openings": desc},
         )
+
+    async def async_step_openings(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            if entity := user_input.get(CONF_OPENING_ENTITY):
+                self._openings.append(
+                    {
+                        CONF_OPENING_ENTITY: entity,
+                        CONF_OPEN_DELAY: int(user_input.get(CONF_OPEN_DELAY, 0)),
+                        CONF_CLOSE_DELAY: int(user_input.get(CONF_CLOSE_DELAY, 0)),
+                    }
+                )
+            if user_input.get("add_another"):
+                return self.async_show_form(step_id="openings", data_schema=_opening_schema())
+            self._data[CONF_OPENINGS] = self._openings
+            return self.async_create_entry(title="", data=self._data)
+
+        return self.async_show_form(step_id="openings", data_schema=_opening_schema())

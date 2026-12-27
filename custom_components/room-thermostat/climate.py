@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
-import logging
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.climate import (
@@ -9,16 +8,15 @@ from homeassistant.components.climate import (
     ClimateEntityFeature,
     HVACAction,
     HVACMode,
-    PRESET_BOOST,
-    PRESET_ECO,
-    PRESET_NONE,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_TEMPERATURE,
+    CONF_NAME,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
+    STATE_OFF,
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
@@ -26,38 +24,34 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import (
-    async_track_state_change_event,
-    async_track_time_interval,
-)
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    DOMAIN,
-    CONF_CHEAP_POWER_SENSOR,
+    ALL_PRESETS,
+    CONF_CLOSE_DELAY,
     CONF_COLD_TOLERANCE,
-    CONF_ECO_TEMP,
+    CONF_COOLER,
     CONF_HEATER,
     CONF_HOT_TOLERANCE,
+    CONF_HUMIDITY_SENSOR,
     CONF_MAX_TEMP,
     CONF_MIN_CYCLE_DURATION,
     CONF_MIN_TEMP,
-    CONF_NAME,
-    CONF_OUTDOOR_SENSOR,
+    CONF_OPEN_DELAY,
+    CONF_OPENING_ENTITY,
+    CONF_OPENINGS,
+    CONF_PRESET_TEMPS,
     CONF_SENSOR,
-    CONF_TARGET_TEMP_STEP,
-    DEFAULT_ECO_TEMP,
+    DEFAULT_HIGH_TEMP,
+    DEFAULT_LOW_TEMP,
+    PRESET_NONE,
+    PRESET_VENTILATION,
 )
 
-_LOGGER = logging.getLogger(__name__)
-
-
-def _parse_time_hm(value: str | time) -> str:
-    if isinstance(value, time):
-        return value.strftime("%H:%M")
-    parts = [int(p) for p in value.split(":")]
-    return f"{parts[0]:02d}:{parts[1]:02d}"
+ATTR_TARGET_TEMP_HIGH = "target_temp_high"
+ATTR_TARGET_TEMP_LOW = "target_temp_low"
 
 
 async def async_setup_entry(
@@ -66,332 +60,353 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     cfg = {**entry.data, **entry.options}
-    async_add_entities([SmartFloorThermostat(hass, entry.entry_id, cfg)], True)
+    async_add_entities([RoomThermostatEntity(entry.entry_id, cfg)])
 
 
-class SmartFloorThermostat(ClimateEntity, RestoreEntity):
-    """Okos padlófűtés termosztát tarifa-, külső hőmérséklet- és ütemezés-kezeléssel."""
-
-    _attr_has_entity_name = True
-    _attr_translation_key = "smart_floor_thermostat"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
-    _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
-    _attr_supported_features = (
-        ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
-    )
-    _attr_preset_modes = [
-        PRESET_NONE,
-        PRESET_ECO,
-        PRESET_BOOST,
+class RoomThermostatEntity(ClimateEntity, RestoreEntity):
+    _attr_should_poll = False
+    _attr_has_entity_name = False
+    _attr_hvac_modes = [
+        HVACMode.OFF,
+        HVACMode.HEAT,
+        HVACMode.COOL,
+        HVACMode.HEAT_COOL,
     ]
+    _attr_preset_modes = ALL_PRESETS
+    _attr_translation_key = "room_thermostat"
+    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_precision = 0.1
+    _attr_target_temperature_step = 0.1
 
-    def __init__(self, hass: HomeAssistant, entry_id: str, cfg: dict[str, Any]) -> None:
-        self.hass = hass
-        self._entry_id = entry_id
+    def __init__(self, entry_id: str, cfg: dict[str, Any]) -> None:
         self._attr_unique_id = entry_id
-        self._attr_name = None
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, entry_id)},
-            "name": cfg[CONF_NAME],
-        }
-
-        self._sensor_entity_id: str = cfg[CONF_SENSOR]
+        self._attr_name = cfg[CONF_NAME]
         self._heater_entity_id: str = cfg[CONF_HEATER]
-        self._cheap_power_entity_id: str | None = cfg.get(CONF_CHEAP_POWER_SENSOR)
-        self._outdoor_sensor_entity_id: str | None = cfg.get(CONF_OUTDOOR_SENSOR)
-
-        self._eco_temp: float = float(cfg.get(CONF_ECO_TEMP, DEFAULT_ECO_TEMP))
-        self._cold_tolerance: float = float(cfg[CONF_COLD_TOLERANCE])
-        self._hot_tolerance: float = float(cfg[CONF_HOT_TOLERANCE])
-        self._min_temp: float = float(cfg[CONF_MIN_TEMP])
-        self._max_temp: float = float(cfg[CONF_MAX_TEMP])
-        self._attr_target_temperature_step: float = float(cfg[CONF_TARGET_TEMP_STEP])
-
+        self._cooler_entity_id: str = cfg[CONF_COOLER]
+        self._sensor_entity_id: str = cfg[CONF_SENSOR]
+        self._humidity_entity_id: str | None = cfg.get(CONF_HUMIDITY_SENSOR)
+        self._attr_min_temp = float(cfg[CONF_MIN_TEMP])
+        self._attr_max_temp = float(cfg[CONF_MAX_TEMP])
+        self._cold_tolerance = float(cfg[CONF_COLD_TOLERANCE])
+        self._hot_tolerance = float(cfg[CONF_HOT_TOLERANCE])
         self._min_cycle_duration = timedelta(seconds=int(cfg[CONF_MIN_CYCLE_DURATION]))
+        self._preset_temps: dict[str, dict[str, float]] = cfg.get(CONF_PRESET_TEMPS, {})
+        self._openings: list[dict[str, Any]] = cfg.get(CONF_OPENINGS, [])
 
-        self._cur_temp: float | None = None
-        self._target_temp: float = 22.0
-        self._saved_target_temp: float | None = None
-        self._enabled: bool = True
+        self._hvac_mode: HVACMode = HVACMode.HEAT_COOL
         self._preset_mode: str = PRESET_NONE
-        self._last_switch_time: datetime | None = None
-        self._last_schedule_hm: str | None = None
-        self._unsubs: list[Any] = []
+        self._cur_temp: float | None = None
+        self._cur_humidity: float | None = None
 
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
+        self._target_temp_low: float = DEFAULT_LOW_TEMP
+        self._target_temp_high: float = DEFAULT_HIGH_TEMP
 
-        if (old_state := await self.async_get_last_state()) is not None:
-            if old_state.state == HVACMode.OFF:
-                self._enabled = False
-            elif old_state.state in (HVACMode.HEAT, HVACMode.AUTO):
-                self._enabled = True
-            if (temp := old_state.attributes.get(ATTR_TEMPERATURE)) is not None:
-                self._target_temp = float(temp)
-            if (saved_temp := old_state.attributes.get("saved_target_temp")) is not None:
-                self._saved_target_temp = float(saved_temp)
-            if (preset := old_state.attributes.get("preset_mode")) in self._attr_preset_modes:
-                self._preset_mode = preset
+        self._saved_none_low: float = DEFAULT_LOW_TEMP
+        self._saved_none_high: float = DEFAULT_HIGH_TEMP
 
-        entities_to_track = [self._sensor_entity_id, self._heater_entity_id]
-        if self._cheap_power_entity_id:
-            entities_to_track.append(self._cheap_power_entity_id)
-
-        self._unsubs.append(
-            async_track_state_change_event(
-                self.hass, entities_to_track, self._async_on_state_change
-            )
-        )
-        self._unsubs.append(
-            async_track_time_interval(
-                self.hass, self._async_periodic_check, timedelta(minutes=1)
-            )
-        )
-        self.hass.data[DOMAIN][self._entry_id]["callbacks"].append(
-            self._async_periodic_check_now
-        )
-
-        self._read_current_temp()
-        await self._async_control_heating()
-        self._sync_effective_target()
-
-    async def async_will_remove_from_hass(self) -> None:
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
-        shared = self.hass.data.get(DOMAIN, {}).get(self._entry_id)
-        if shared and self._async_periodic_check_now in shared["callbacks"]:
-            shared["callbacks"].remove(self._async_periodic_check_now)
+        self._last_switch_time = None
+        self._open_timers: dict[str, Any] = {}
+        self._close_timers: dict[str, Any] = {}
+        self._triggered_openings: set[str] = set()
 
     @property
-    def min_temp(self) -> float:
-        return self._min_temp
-
-    @property
-    def max_temp(self) -> float:
-        return self._max_temp
+    def supported_features(self) -> ClimateEntityFeature:
+        base = (
+            ClimateEntityFeature.PRESET_MODE
+            | ClimateEntityFeature.TURN_ON
+            | ClimateEntityFeature.TURN_OFF
+        )
+        if self._hvac_mode == HVACMode.HEAT_COOL:
+            return base | ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
+        return base | ClimateEntityFeature.TARGET_TEMPERATURE
 
     @property
     def current_temperature(self) -> float | None:
         return self._cur_temp
 
     @property
+    def current_humidity(self) -> float | None:
+        return self._cur_humidity
+
+    @property
     def target_temperature(self) -> float | None:
-        return self._target_temp
+        if self._hvac_mode == HVACMode.HEAT:
+            return self._target_temp_low
+        if self._hvac_mode == HVACMode.COOL:
+            return self._target_temp_high
+        return None
+
+    @property
+    def target_temperature_low(self) -> float | None:
+        if self._hvac_mode == HVACMode.HEAT_COOL:
+            return self._target_temp_low
+        return None
+
+    @property
+    def target_temperature_high(self) -> float | None:
+        if self._hvac_mode == HVACMode.HEAT_COOL:
+            return self._target_temp_high
+        return None
 
     @property
     def hvac_mode(self) -> HVACMode:
-        if not self._enabled:
-            return HVACMode.OFF
-        return HVACMode.HEAT if self._is_device_active else HVACMode.AUTO
-
-    @property
-    def hvac_action(self) -> HVACAction:
-        if not self._enabled:
-            return HVACAction.OFF
-        return HVACAction.HEATING if self._is_device_active else HVACAction.IDLE
+        return self._hvac_mode
 
     @property
     def preset_mode(self) -> str:
         return self._preset_mode
 
     @property
-    def _is_device_active(self) -> bool:
-        return self.hass.states.is_state(self._heater_entity_id, STATE_ON)
+    def hvac_action(self) -> HVACAction:
+        if self._hvac_mode == HVACMode.OFF:
+            return HVACAction.OFF
+        if self.hass.states.is_state(self._heater_entity_id, STATE_ON):
+            return HVACAction.HEATING
+        if self.hass.states.is_state(self._cooler_entity_id, STATE_ON):
+            return HVACAction.COOLING
+        return HVACAction.IDLE
 
-    @property
-    def _is_cheap_power(self) -> bool:
-        if not self._cheap_power_entity_id:
-            return False
-        return self.hass.states.is_state(self._cheap_power_entity_id, STATE_ON)
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
 
-    @property
-    def _outdoor_temp(self) -> float:
-        """Külső hőmérséklet kiolvasása; elérhetetlenség esetén 0.0 °C."""
-        if not self._outdoor_sensor_entity_id:
-            return 0.0
-        state = self.hass.states.get(self._outdoor_sensor_entity_id)
-        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-            return 0.0
-        try:
-            return float(state.state)
-        except (ValueError, TypeError):
-            return 0.0
+        old_state = await self.async_get_last_state()
+        if old_state is not None:
+            if old_state.state in self._attr_hvac_modes:
+                self._hvac_mode = HVACMode(old_state.state)
+            attrs = old_state.attributes
+            if "saved_none_low" in attrs:
+                self._saved_none_low = float(attrs["saved_none_low"])
+            if "saved_none_high" in attrs:
+                self._saved_none_high = float(attrs["saved_none_high"])
+            if (pm := attrs.get("preset_mode")) in self._attr_preset_modes:
+                self._preset_mode = pm
+            if self._preset_mode == PRESET_NONE:
+                self._target_temp_low = self._saved_none_low
+                self._target_temp_high = self._saved_none_high
+            elif self._preset_mode in self._preset_temps:
+                self._target_temp_low = self._preset_temps[self._preset_mode]["low"]
+                self._target_temp_high = self._preset_temps[self._preset_mode]["high"]
 
-    @property
-    def _active_overheat(self) -> float:
-        shared = self.hass.data[DOMAIN][self._entry_id]
-        # Minden módnál (beleértve a Boost-ot is) csak kedvező árszabású időszakban fűtünk túl
-        if not self._is_cheap_power:
-            return 0.0
-        if self._preset_mode == PRESET_BOOST:
-            return float(shared["overheat_boost"])
-        return float(shared["overheat"])
+        self.async_on_remove(
+            async_track_state_change_event(
+                self.hass, [self._sensor_entity_id], self._async_sensor_changed
+            )
+        )
+        if self._humidity_entity_id:
+            self.async_on_remove(
+                async_track_state_change_event(
+                    self.hass, [self._humidity_entity_id], self._async_humidity_changed
+                )
+            )
+        self.async_on_remove(
+            async_track_state_change_event(
+                self.hass,
+                [self._heater_entity_id, self._cooler_entity_id],
+                self._async_switch_changed,
+            )
+        )
+        if opening_ids := [o[CONF_OPENING_ENTITY] for o in self._openings]:
+            self.async_on_remove(
+                async_track_state_change_event(
+                    self.hass, opening_ids, self._async_opening_changed
+                )
+            )
 
-    @property
-    def _effective_target(self) -> float:
-        return round(self._target_temp + self._active_overheat, 2)
+        self._read_initial_sensors()
+        await self._async_control_climate()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        shared = self.hass.data.get(DOMAIN, {}).get(self._entry_id, {})
         return {
-            "effective_target": self._effective_target,
-            "active_overheat": self._active_overheat,
-            "cheap_power_active": self._is_cheap_power,
-            "outdoor_temperature_used": self._outdoor_temp,
-            "outdoor_temp_threshold": float(shared.get("outdoor_temp_threshold", 2.0)),
-            "saved_target_temp": self._saved_target_temp,
+            "saved_none_low": self._saved_none_low,
+            "saved_none_high": self._saved_none_high,
+            "triggered_openings": list(self._triggered_openings),
         }
 
-    def _set_overheat_value(self, value: float) -> None:
-        shared = self.hass.data.get(DOMAIN, {}).get(self._entry_id)
-        if not shared:
-            return
-        shared["overheat"] = float(value)
-        for cb in shared.get("number_callbacks", []):
-            cb()
-
-    def _process_schedule(self, now: datetime) -> None:
-        """Napi egyszeri éjszakai csökkentés és külső hőmérséklet-függő visszaállítás."""
-        now_hm = now.strftime("%H:%M")
-        if now_hm == self._last_schedule_hm:
-            return
-        self._last_schedule_hm = now_hm
-
-        shared = self.hass.data.get(DOMAIN, {}).get(self._entry_id)
-        if not shared:
-            return
-
-        night_start = _parse_time_hm(shared["night_start"])
-        restore_cold = _parse_time_hm(shared["restore_time_cold"])
-        restore_warm = _parse_time_hm(shared["restore_time_warm"])
-
-        current_oh = float(shared["overheat"])
-        normal_oh = float(shared["overheat_normal"])
-        night_oh = float(shared["overheat_night"])
-        threshold = float(shared["outdoor_temp_threshold"])
-
-        if now_hm == night_start:
-            if current_oh > night_oh:
-                self._set_overheat_value(night_oh)
-        elif now_hm == restore_cold:
-            if self._outdoor_temp < threshold and current_oh < normal_oh:
-                self._set_overheat_value(normal_oh)
-        elif now_hm == restore_warm:
-            if current_oh < normal_oh:
-                self._set_overheat_value(normal_oh)
-
-    def _sync_effective_target(self) -> None:
-        shared = self.hass.data.get(DOMAIN, {}).get(self._entry_id)
-        if not shared:
-            return
-        eff = self._effective_target
-        if shared.get("effective_target") != eff:
-            shared["effective_target"] = eff
-            for cb in shared.get("sensor_callbacks", []):
-                cb()
+    def _read_initial_sensors(self) -> None:
+        s = self.hass.states.get(self._sensor_entity_id)
+        if s and s.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            try:
+                self._cur_temp = float(s.state)
+            except ValueError:
+                pass
+        if self._humidity_entity_id:
+            h = self.hass.states.get(self._humidity_entity_id)
+            if h and h.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                try:
+                    self._cur_humidity = float(h.state)
+                except ValueError:
+                    pass
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        self._hvac_mode = hvac_mode
         if hvac_mode == HVACMode.OFF:
-            self._enabled = False
-        elif hvac_mode in (HVACMode.HEAT, HVACMode.AUTO):
-            self._enabled = True
-        await self._async_control_heating(force=True)
-        self._sync_effective_target()
+            await self._async_turn_off(self._heater_entity_id)
+            await self._async_turn_off(self._cooler_entity_id)
+        else:
+            await self._async_control_climate(force=True)
         self.async_write_ha_state()
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
-        if (temp := kwargs.get(ATTR_TEMPERATURE)) is None:
-            return
-        self._target_temp = float(temp)
-        if self._preset_mode != PRESET_ECO:
-            self._saved_target_temp = self._target_temp
-        await self._async_control_heating(force=True)
-        self._sync_effective_target()
+        if self._hvac_mode == HVACMode.HEAT_COOL:
+            if (low := kwargs.get(ATTR_TARGET_TEMP_LOW)) is not None:
+                self._target_temp_low = float(low)
+            if (high := kwargs.get(ATTR_TARGET_TEMP_HIGH)) is not None:
+                self._target_temp_high = float(high)
+        elif self._hvac_mode == HVACMode.HEAT:
+            if (temp := kwargs.get(ATTR_TEMPERATURE)) is not None:
+                self._target_temp_low = float(temp)
+        elif self._hvac_mode == HVACMode.COOL:
+            if (temp := kwargs.get(ATTR_TEMPERATURE)) is not None:
+                self._target_temp_high = float(temp)
+
+        if self._preset_mode == PRESET_NONE:
+            self._saved_none_low = self._target_temp_low
+            self._saved_none_high = self._target_temp_high
+
+        await self._async_control_climate(force=True)
         self.async_write_ha_state()
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        if preset_mode not in self._attr_preset_modes:
-            return
-        if preset_mode == self._preset_mode:
-            return
+        if preset_mode == PRESET_NONE:
+            self._preset_mode = PRESET_NONE
+            self._target_temp_low = self._saved_none_low
+            self._target_temp_high = self._saved_none_high
+        elif preset_mode in self._preset_temps:
+            self._preset_mode = preset_mode
+            self._target_temp_low = self._preset_temps[preset_mode]["low"]
+            self._target_temp_high = self._preset_temps[preset_mode]["high"]
 
-        if preset_mode == PRESET_ECO:
-            self._saved_target_temp = self._target_temp
-            self._target_temp = self._eco_temp
-        elif self._preset_mode == PRESET_ECO:
-            if self._saved_target_temp is not None:
-                self._target_temp = self._saved_target_temp
-
-        self._preset_mode = preset_mode
-        await self._async_control_heating(force=True)
-        self._sync_effective_target()
+        await self._async_control_climate(force=True)
         self.async_write_ha_state()
 
-    def _read_current_temp(self) -> None:
-        state = self.hass.states.get(self._sensor_entity_id)
-        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+    @callback
+    def _async_sensor_changed(self, event) -> None:
+        new_state = event.data.get("new_state")
+        if new_state is None or new_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return
         try:
-            self._cur_temp = float(state.state)
+            self._cur_temp = float(new_state.state)
         except ValueError:
-            _LOGGER.warning("Érvénytelen hőmérséklet érték: %s", state.state)
+            return
+        self.hass.async_create_task(self._async_control_climate())
+        self.async_write_ha_state()
 
     @callback
-    def _async_on_state_change(self, event) -> None:
+    def _async_humidity_changed(self, event) -> None:
+        new_state = event.data.get("new_state")
+        if new_state is None or new_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return
+        try:
+            self._cur_humidity = float(new_state.state)
+        except ValueError:
+            return
+        self.async_write_ha_state()
+
+    @callback
+    def _async_switch_changed(self, event) -> None:
+        self.async_write_ha_state()
+
+    @callback
+    def _async_opening_changed(self, event) -> None:
         entity_id = event.data.get("entity_id")
-        if entity_id == self._sensor_entity_id:
-            self._read_current_temp()
-            self.hass.async_create_task(self._async_control_heating())
-        elif entity_id == self._cheap_power_entity_id:
-            self.hass.async_create_task(self._async_control_heating())
-        self._sync_effective_target()
-        self.async_write_ha_state()
-
-    @callback
-    def _async_periodic_check(self, now) -> None:
-        self._process_schedule(dt_util.as_local(now))
-        self.hass.async_create_task(self._async_control_heating())
-        self._sync_effective_target()
-        self.async_write_ha_state()
-
-    @callback
-    def _async_periodic_check_now(self) -> None:
-        self.hass.async_create_task(self._async_control_heating(force=True))
-        self._sync_effective_target()
-        self.async_write_ha_state()
-
-    async def _async_control_heating(self, force: bool = False) -> None:
-        if not self._enabled:
-            if self._is_device_active:
-                await self._async_set_heater(False)
+        new_state = event.data.get("new_state")
+        if not new_state or not entity_id:
             return
 
-        if self._cur_temp is None:
+        cfg = next((o for o in self._openings if o[CONF_OPENING_ENTITY] == entity_id), None)
+        if not cfg:
             return
 
-        if not force and self._last_switch_time is not None:
-            if dt_util.utcnow() - self._last_switch_time < self._min_cycle_duration:
-                return
+        open_delay = timedelta(minutes=int(cfg.get(CONF_OPEN_DELAY, 0)))
+        close_delay = timedelta(minutes=int(cfg.get(CONF_CLOSE_DELAY, 0)))
 
-        eff_target = self._effective_target
-        too_cold = self._cur_temp <= eff_target - self._cold_tolerance
-        too_hot = self._cur_temp >= eff_target + self._hot_tolerance
+        if entity_id in self._open_timers:
+            self._open_timers.pop(entity_id)()
+        if entity_id in self._close_timers:
+            self._close_timers.pop(entity_id)()
 
-        if self._is_device_active and too_hot:
-            await self._async_set_heater(False)
-        elif not self._is_device_active and too_cold:
-            await self._async_set_heater(True)
+        if new_state.state == STATE_ON:
+            @callback
+            def _on_open_timeout(_now) -> None:
+                self._open_timers.pop(entity_id, None)
+                self._triggered_openings.add(entity_id)
+                if self._preset_mode != PRESET_VENTILATION:
+                    self.hass.async_create_task(self.async_set_preset_mode(PRESET_VENTILATION))
 
-    async def _async_set_heater(self, turn_on: bool) -> None:
-        if self._is_device_active == turn_on:
+            if open_delay.total_seconds() > 0:
+                self._open_timers[entity_id] = async_call_later(
+                    self.hass, open_delay, _on_open_timeout
+                )
+            else:
+                _on_open_timeout(None)
+        else:
+            @callback
+            def _on_close_timeout(_now) -> None:
+                self._close_timers.pop(entity_id, None)
+                self._triggered_openings.discard(entity_id)
+                if not self._triggered_openings and self._preset_mode == PRESET_VENTILATION:
+                    self.hass.async_create_task(self.async_set_preset_mode(PRESET_NONE))
+
+            if close_delay.total_seconds() > 0:
+                self._close_timers[entity_id] = async_call_later(
+                    self.hass, close_delay, _on_close_timeout
+                )
+            else:
+                _on_close_timeout(None)
+
+    def _can_switch(self, force: bool) -> bool:
+        if force or self._min_cycle_duration.total_seconds() == 0 or not self._last_switch_time:
+            return True
+        return (dt_util.utcnow() - self._last_switch_time) >= self._min_cycle_duration
+
+    async def _async_control_climate(self, force: bool = False) -> None:
+        if self._hvac_mode == HVACMode.OFF or self._cur_temp is None:
             return
-        service = SERVICE_TURN_ON if turn_on else SERVICE_TURN_OFF
-        await self.hass.services.async_call(
-            "homeassistant",
-            service,
-            {ATTR_ENTITY_ID: self._heater_entity_id},
-            blocking=False,
-        )
+
+        heater_on = self.hass.states.is_state(self._heater_entity_id, STATE_ON)
+        cooler_on = self.hass.states.is_state(self._cooler_entity_id, STATE_ON)
+
+        if self._hvac_mode in (HVACMode.HEAT, HVACMode.HEAT_COOL):
+            too_cold = self._cur_temp <= self._target_temp_low - self._cold_tolerance
+            warm_enough = self._cur_temp >= self._target_temp_low + self._hot_tolerance
+
+            if too_cold and not heater_on and self._can_switch(force):
+                if cooler_on:
+                    await self._async_turn_off(self._cooler_entity_id)
+                await self._async_turn_on(self._heater_entity_id)
+            elif warm_enough and heater_on and self._can_switch(force):
+                await self._async_turn_off(self._heater_entity_id)
+
+        if self._hvac_mode == HVACMode.HEAT and cooler_on:
+            await self._async_turn_off(self._cooler_entity_id)
+
+        if self._hvac_mode in (HVACMode.COOL, HVACMode.HEAT_COOL):
+            too_hot = self._cur_temp >= self._target_temp_high + self._hot_tolerance
+            cool_enough = self._cur_temp <= self._target_temp_high - self._cold_tolerance
+
+            if too_hot and not cooler_on and self._can_switch(force):
+                if heater_on:
+                    await self._async_turn_off(self._heater_entity_id)
+                await self._async_turn_on(self._cooler_entity_id)
+            elif cool_enough and cooler_on and self._can_switch(force):
+                await self._async_turn_off(self._cooler_entity_id)
+
+        if self._hvac_mode == HVACMode.COOL and heater_on:
+            await self._async_turn_off(self._heater_entity_id)
+
+    async def _async_turn_on(self, entity_id: str) -> None:
+        if self.hass.states.is_state(entity_id, STATE_ON):
+            return
         self._last_switch_time = dt_util.utcnow()
+        await self.hass.services.async_call(
+            "homeassistant", SERVICE_TURN_ON, {ATTR_ENTITY_ID: entity_id}, context=self._context
+        )
+
+    async def _async_turn_off(self, entity_id: str) -> None:
+        if self.hass.states.is_state(entity_id, STATE_OFF):
+            return
+        self._last_switch_time = dt_util.utcnow()
+        await self.hass.services.async_call(
+            "homeassistant", SERVICE_TURN_OFF, {ATTR_ENTITY_ID: entity_id}, context=self._context
+        )

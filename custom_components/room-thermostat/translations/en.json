@@ -2,31 +2,41 @@
   "config": {
     "step": {
       "user": {
-        "title": "Smart Floor Thermostat 3",
-        "description": "Configure the entities, outdoor temperature threshold, and scheduling parameters.",
+        "title": "Room Thermostat – Basic settings",
         "data": {
           "name": "Thermostat name",
-          "target_sensor": "Indoor temperature sensor",
+          "target_sensor": "Temperature sensor",
+          "humidity_sensor": "Humidity sensor (optional)",
           "heater": "Heater switch (switch / input_boolean)",
-          "cheap_power_sensor": "Cheap tariff indicator (binary_sensor)",
-          "outdoor_sensor": "Outdoor temperature sensor (0 °C fallback)",
-          "outdoor_temp_threshold": "Outdoor temperature threshold (°C)",
-          "night_start": "Night reduction start time",
-          "restore_time_cold": "Restore time when cold (below threshold)",
-          "restore_time_warm": "Restore time when mild (at/above threshold)",
-          "overheat": "Default overheating (°C)",
-          "overheat_night": "Night reduced overheating (°C)",
-          "overheat_min": "Overheating minimum (slider) (°C)",
-          "overheat_max": "Overheating maximum (slider) (°C)",
-          "overheat_boost_min": "Boost overheating minimum (slider) (°C)",
-          "overheat_boost_max": "Boost overheating maximum (slider) (°C)",
-          "cold_tolerance": "Cold tolerance / turn-on hysteresis (°C)",
-          "hot_tolerance": "Hot tolerance / turn-off hysteresis (°C)",
-          "min_cycle_duration": "Minimum cycle duration (seconds)",
-          "min_temp": "Minimum target temperature (°C)",
-          "max_temp": "Maximum target temperature (°C)",
-          "target_temp_step": "Temperature step (°C)",
-          "eco_temp": "ECO target temperature (°C)"
+          "cooler": "Cooler switch (switch / input_boolean)",
+          "min_temp": "Minimum temperature (°C)",
+          "max_temp": "Maximum temperature (°C)",
+          "cold_tolerance": "Cold tolerance (°C)",
+          "hot_tolerance": "Hot tolerance (°C)",
+          "min_cycle_duration": "Min. cycle duration (seconds)"
+        }
+      },
+      "presets": {
+        "title": "Preset temperatures",
+        "data": {
+          "eco_low": "Eco – heat (°C)",
+          "eco_high": "Eco – cool (°C)",
+          "away_low": "Away – heat (°C)",
+          "away_high": "Away – cool (°C)",
+          "ventilation_low": "Ventilation – heat (°C)",
+          "ventilation_high": "Ventilation – cool (°C)",
+          "night_low": "Night – heat (°C)",
+          "night_high": "Night – cool (°C)"
+        }
+      },
+      "openings": {
+        "title": "Add window / door sensor",
+        "description": "Leave the sensor empty if you do not want opening detection.",
+        "data": {
+          "entity_id": "Window / door sensor",
+          "open_delay_minutes": "Open delay (minutes) -> Ventilation",
+          "close_delay_minutes": "Close delay (minutes) -> Normal",
+          "add_another": "Add another opening sensor"
         }
       }
     }
@@ -34,87 +44,65 @@
   "options": {
     "step": {
       "init": {
-        "title": "Modify settings",
+        "title": "Thermostat settings",
         "data": {
           "name": "Thermostat name",
-          "target_sensor": "Indoor temperature sensor",
+          "target_sensor": "Temperature sensor",
+          "humidity_sensor": "Humidity sensor (optional)",
           "heater": "Heater switch (switch / input_boolean)",
-          "cheap_power_sensor": "Cheap tariff indicator (binary_sensor)",
-          "outdoor_sensor": "Outdoor temperature sensor (0 °C fallback)",
-          "outdoor_temp_threshold": "Outdoor temperature threshold (°C)",
-          "night_start": "Night reduction start time",
-          "restore_time_cold": "Restore time when cold (below threshold)",
-          "restore_time_warm": "Restore time when mild (at/above threshold)",
-          "overheat": "Default overheating (°C)",
-          "overheat_night": "Night reduced overheating (°C)",
-          "overheat_min": "Overheating minimum (slider) (°C)",
-          "overheat_max": "Overheating maximum (slider) (°C)",
-          "overheat_boost_min": "Boost overheating minimum (slider) (°C)",
-          "overheat_boost_max": "Boost overheating maximum (slider) (°C)",
-          "cold_tolerance": "Cold tolerance / turn-on hysteresis (°C)",
-          "hot_tolerance": "Hot tolerance / turn-off hysteresis (°C)",
-          "min_cycle_duration": "Minimum cycle duration (seconds)",
-          "min_temp": "Minimum target temperature (°C)",
-          "max_temp": "Maximum target temperature (°C)",
-          "target_temp_step": "Temperature step (°C)",
-          "eco_temp": "ECO target temperature (°C)"
+          "cooler": "Cooler switch (switch / input_boolean)",
+          "min_temp": "Minimum temperature (°C)",
+          "max_temp": "Maximum temperature (°C)",
+          "cold_tolerance": "Cold tolerance (°C)",
+          "hot_tolerance": "Hot tolerance (°C)",
+          "min_cycle_duration": "Min. cycle duration (seconds)"
+        }
+      },
+      "presets": {
+        "title": "Preset temperatures",
+        "data": {
+          "eco_low": "Eco – heat (°C)",
+          "eco_high": "Eco – cool (°C)",
+          "away_low": "Away – heat (°C)",
+          "away_high": "Away – cool (°C)",
+          "ventilation_low": "Ventilation – heat (°C)",
+          "ventilation_high": "Ventilation – cool (°C)",
+          "night_low": "Night – heat (°C)",
+          "night_high": "Night – cool (°C)"
+        }
+      },
+      "openings_menu": {
+        "title": "Openings",
+        "description": "Current list: {current_openings}",
+        "data": {
+          "reset_openings": "Re-enter openings list"
+        }
+      },
+      "openings": {
+        "title": "Add window / door sensor",
+        "data": {
+          "entity_id": "Window / door sensor",
+          "open_delay_minutes": "Open delay (minutes) -> Ventilation",
+          "close_delay_minutes": "Close delay (minutes) -> Normal",
+          "add_another": "Add another opening sensor"
         }
       }
     }
   },
-  "error": {
-    "invalid_temp_range": "Minimum temperature must be lower than maximum temperature!"
-  },
   "entity": {
     "climate": {
-      "smart_floor_thermostat": {
+      "room_thermostat": {
         "state_attributes": {
           "preset_mode": {
             "state": {
               "none": "Normal",
               "eco": "Eco",
-              "boost": "Boost (higher overheating)"
+              "away": "Away",
+              "ventilation": "Ventilation",
+              "night": "Night"
             }
           }
         }
-      }
-    },
-    "number": {
-      "overheat": {
-        "name": "Overheating"
-      },
-      "overheat_normal": {
-        "name": "Normal overheating"
-      },
-      "overheat_night": {
-        "name": "Night overheating"
-      },
-      "overheat_boost": {
-        "name": "Boost overheating"
-      },
-      "outdoor_temp_threshold": {
-        "name": "Outdoor temperature threshold"
-      }
-    },
-    "sensor": {
-      "effective_target": {
-        "name": "Effective target temperature"
-      }
-    },
-    "button": {
-      "reset_overheat": {
-        "name": "Reset normal overheating"
-      }
-    },
-    "time": {
-      "night_start": {
-        "name": "Night reduction time"
-      },
-      "restore_time_cold": {
-        "name": "Restore time (cold)"
-      },
-      "restore_time_warm": {
-        "name": "Restore time (mild)"
       }
     }
   }
