@@ -165,16 +165,43 @@ class RoomThermostatCard extends HTMLElement {
     return rows;
   }
 
+  _computeRenderKey(entity, rows) {
+    const attrs = entity.attributes;
+    return JSON.stringify([
+      entity.state,
+      attrs.hvac_action,
+      attrs.preset_mode,
+      attrs.temperature,
+      attrs.target_temp_low,
+      attrs.target_temp_high,
+      attrs.current_temperature,
+      attrs.current_humidity,
+      attrs.hvac_modes,
+      attrs.enabled_presets || attrs.preset_modes,
+      rows,
+    ]);
+  }
+
   _render() {
     if (!this._hass || !this._config.entity) return;
     const entity = this._getEntity();
     if (!entity) {
+      const missingKey = `missing:${this._config.entity}`;
+      if (this._renderedKey === missingKey) return;
+      this._renderedKey = missingKey;
       this.shadowRoot.innerHTML = `
         <ha-card style="padding:16px;">
           Entitás nem található: <b>${this._config.entity}</b>
         </ha-card>`;
       return;
     }
+
+    const rows = this._buildSensorRows(entity);
+    const renderKey = this._computeRenderKey(entity, rows);
+    if (this._renderedKey === renderKey) {
+      return;
+    }
+    this._renderedKey = renderKey;
 
     const attrs = entity.attributes;
     const hvacMode = entity.state;
@@ -192,8 +219,6 @@ class RoomThermostatCard extends HTMLElement {
       : Array.isArray(attrs.preset_modes)
       ? attrs.preset_modes
       : ["none"];
-
-    const rows = this._buildSensorRows(entity);
 
     const cardBg =
       hvacAction === "heating"
@@ -227,7 +252,7 @@ class RoomThermostatCard extends HTMLElement {
           padding: 14px 14px 12px 14px;
           backdrop-filter: blur(8px);
           -webkit-backdrop-filter: blur(8px);
-          transition: background 0.3s ease, border-color 0.3s ease;
+          transition: background 0.25s ease, border-color 0.25s ease;
           box-sizing: border-box;
         }
         .header {
@@ -323,7 +348,7 @@ class RoomThermostatCard extends HTMLElement {
           align-items: center;
           gap: 2px;
           font-size: 0.78rem;
-          transition: background 0.2s ease, color 0.2s ease;
+          transition: background 0.15s ease, color 0.15s ease;
         }
         .mode-btn ha-icon {
           --mdc-icon-size: 22px;
@@ -348,7 +373,7 @@ class RoomThermostatCard extends HTMLElement {
           display: flex;
           align-items: center;
           justify-content: center;
-          transition: background 0.2s ease, color 0.2s ease;
+          transition: background 0.15s ease, color 0.15s ease;
         }
         .preset-btn ha-icon {
           --mdc-icon-size: 20px;
@@ -466,12 +491,18 @@ class RoomThermostatCard extends HTMLElement {
 
     this.shadowRoot.querySelectorAll(".mode-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        this.shadowRoot
+          .querySelectorAll(".mode-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
         this._callService("set_hvac_mode", { hvac_mode: btn.dataset.mode });
       });
     });
 
     this.shadowRoot.querySelectorAll(".preset-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        this.shadowRoot
+          .querySelectorAll(".preset-btn")
+          .forEach((b) => b.classList.toggle("active", b === btn));
         this._callService("set_preset_mode", {
           preset_mode: btn.dataset.preset,
         });
