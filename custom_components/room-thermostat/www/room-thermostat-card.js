@@ -137,7 +137,7 @@ class RoomThermostatCard extends HTMLElement {
 
     if (attrs.current_temperature !== undefined) {
       rows.push({
-        label: "Aktuális",
+        name: "Aktuális",
         value: this._formatTemp(attrs.current_temperature),
         entity_id: this._config.entity,
       });
@@ -146,7 +146,7 @@ class RoomThermostatCard extends HTMLElement {
     if (this._config.show_action) {
       const action = attrs.hvac_action || "off";
       rows.push({
-        label: "Jelenleg",
+        name: "Jelenleg",
         value: ACTION_LABELS[action] || action,
         entity_id: this._config.entity,
       });
@@ -176,7 +176,7 @@ class RoomThermostatCard extends HTMLElement {
         }
 
         rows.push({
-          label: s.label || st.attributes.friendly_name || s.entity,
+          name: s.name || s.label || st.attributes.friendly_name || s.entity,
           value: display,
           entity_id: s.entity,
         });
@@ -185,7 +185,7 @@ class RoomThermostatCard extends HTMLElement {
 
     if (this._config.show_humidity && attrs.current_humidity !== undefined) {
       rows.push({
-        label: "Pára",
+        name: "Pára",
         value: `${Math.round(Number(attrs.current_humidity))}%`,
         entity_id: this._config.entity,
       });
@@ -458,7 +458,7 @@ class RoomThermostatCard extends HTMLElement {
               .map(
                 (r) => `
                   <div class="sensor-row" data-entity="${r.entity_id}">
-                    <div class="sensor-label">${r.label}:</div>
+                    <div class="sensor-label">${r.name}:</div>
                     <div class="sensor-value">${r.value}</div>
                   </div>`
               )

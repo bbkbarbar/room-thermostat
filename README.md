@@ -69,13 +69,16 @@ type: custom:room-thermostat-card
 entity: climate.nappali
 name: Nappali
 icon: mdi:air-conditioner
+show_action: false
 sensors:
-  - label: Szellőztetés
+  - name: Jelenleg
+    entity: sensor.nappali_termosztat_action
+  - name: Szellőztetés
     entity: sensor.nappali_szelloztetes
-  - label: Ma
+  - name: Ma
     entity: sensor.nappali_futes_ma
-  - label: Kint
-    entity: sensor.kulso_homerseklet
+  - name: Kint
+    entity: sensor.udvar_homerseklete
 ```
 
 ### Példa egyedi színekkel és felülírt beállításokkal
@@ -94,11 +97,11 @@ cooling_bg: "rgba(73, 109, 171, 0.45)"
 cooling_border: "2px solid #2196F3"
 idle_border: "1px solid rgba(255, 255, 255, 0.15)"
 sensors:
-  - label: Szellőztetés
+  - name: Szellőztetés
     entity: sensor.nappali_szelloztetes
-  - label: Ma
+  - name: Ma
     entity: sensor.nappali_futes_ma
-  - label: Kint
+  - label: Kint #label can be used instead of name
     entity: sensor.kulso_homerseklet
     unit_precision: 1
 ```
@@ -165,6 +168,7 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 * **v1.5.1:** Card lag fixed
 * **v1.5.2:** Card layout fix
 * **v1.5.3:** Páratartalom kerekítése egész számra, FIX: Törölt páratartalom-szenzor „beragadása”
+* **v1.5.4:** Aktuális állapot megjelnítése a kártyán opcionális (show_action: false); label renamed -> name in yaml.
 
 ### `v1.4.0`
 * **Újdonság:** Szobánként választható, opcionális presetek (`enabled_presets`) a Config Flow és Options Flow alapbeállításai között:
