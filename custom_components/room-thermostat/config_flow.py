@@ -97,93 +97,70 @@ def _build_base_schema(defaults: dict[str, Any]) -> vol.Schema:
             CONF_TARGET_SENSOR,
             default=defaults.get(CONF_TARGET_SENSOR),
         ): _optional_entity_selector(["sensor"]),
+        vol.Optional(
+            CONF_HUMIDITY_SENSOR,
+            description={"suggested_value": defaults.get(CONF_HUMIDITY_SENSOR)},
+        ): _optional_entity_selector(["sensor"]),
+        vol.Optional(
+            CONF_HEATER,
+            description={"suggested_value": defaults.get(CONF_HEATER)},
+        ): _optional_entity_selector(["switch", "input_boolean"]),
+        vol.Optional(
+            CONF_COOLER,
+            description={"suggested_value": defaults.get(CONF_COOLER)},
+        ): _optional_entity_selector(["switch", "input_boolean"]),
+        vol.Required(
+            CONF_MIN_TEMP,
+            default=defaults.get(CONF_MIN_TEMP, DEFAULT_MIN_TEMP),
+        ): vol.Coerce(float),
+        vol.Required(
+            CONF_MAX_TEMP,
+            default=defaults.get(CONF_MAX_TEMP, DEFAULT_MAX_TEMP),
+        ): vol.Coerce(float),
+        vol.Required(
+            CONF_COLD_TOLERANCE,
+            default=defaults.get(CONF_COLD_TOLERANCE, DEFAULT_COLD_TOLERANCE),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0.0,
+                max=5.0,
+                step=0.1,
+                unit_of_measurement="°C",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(
+            CONF_HOT_TOLERANCE,
+            default=defaults.get(CONF_HOT_TOLERANCE, DEFAULT_HOT_TOLERANCE),
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0.0,
+                max=5.0,
+                step=0.1,
+                unit_of_measurement="°C",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(
+            CONF_MIN_CYCLE_DURATION,
+            default=defaults.get(
+                CONF_MIN_CYCLE_DURATION, DEFAULT_MIN_CYCLE_DURATION
+            ),
+        ): vol.Coerce(int),
+        vol.Optional(
+            CONF_ENABLED_PRESETS,
+            default=defaults.get(CONF_ENABLED_PRESETS, list(ALL_OPTIONAL_PRESETS)),
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    {"value": p, "label": PRESET_LABELS[p]}
+                    for p in ALL_OPTIONAL_PRESETS
+                ],
+                multiple=True,
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        ),
     }
-
-    humidity_default = defaults.get(CONF_HUMIDITY_SENSOR)
-    if humidity_default:
-        fields[vol.Optional(CONF_HUMIDITY_SENSOR, default=humidity_default)] = (
-            _optional_entity_selector(["sensor"])
-        )
-    else:
-        fields[vol.Optional(CONF_HUMIDITY_SENSOR)] = _optional_entity_selector(
-            ["sensor"]
-        )
-
-    heater_default = defaults.get(CONF_HEATER)
-    if heater_default:
-        fields[vol.Optional(CONF_HEATER, default=heater_default)] = (
-            _optional_entity_selector(["switch", "input_boolean"])
-        )
-    else:
-        fields[vol.Optional(CONF_HEATER)] = _optional_entity_selector(
-            ["switch", "input_boolean"]
-        )
-
-    cooler_default = defaults.get(CONF_COOLER)
-    if cooler_default:
-        fields[vol.Optional(CONF_COOLER, default=cooler_default)] = (
-            _optional_entity_selector(["switch", "input_boolean"])
-        )
-    else:
-        fields[vol.Optional(CONF_COOLER)] = _optional_entity_selector(
-            ["switch", "input_boolean"]
-        )
-
-    fields.update(
-        {
-            vol.Required(
-                CONF_MIN_TEMP,
-                default=defaults.get(CONF_MIN_TEMP, DEFAULT_MIN_TEMP),
-            ): vol.Coerce(float),
-            vol.Required(
-                CONF_MAX_TEMP,
-                default=defaults.get(CONF_MAX_TEMP, DEFAULT_MAX_TEMP),
-            ): vol.Coerce(float),
-            vol.Required(
-                CONF_COLD_TOLERANCE,
-                default=defaults.get(CONF_COLD_TOLERANCE, DEFAULT_COLD_TOLERANCE),
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0.0,
-                    max=5.0,
-                    step=0.1,
-                    unit_of_measurement="°C",
-                    mode=selector.NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Required(
-                CONF_HOT_TOLERANCE,
-                default=defaults.get(CONF_HOT_TOLERANCE, DEFAULT_HOT_TOLERANCE),
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0.0,
-                    max=5.0,
-                    step=0.1,
-                    unit_of_measurement="°C",
-                    mode=selector.NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Required(
-                CONF_MIN_CYCLE_DURATION,
-                default=defaults.get(
-                    CONF_MIN_CYCLE_DURATION, DEFAULT_MIN_CYCLE_DURATION
-                ),
-            ): vol.Coerce(int),
-            vol.Optional(
-                CONF_ENABLED_PRESETS,
-                default=defaults.get(CONF_ENABLED_PRESETS, list(ALL_OPTIONAL_PRESETS)),
-            ): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[
-                        {"value": p, "label": PRESET_LABELS[p]}
-                        for p in ALL_OPTIONAL_PRESETS
-                    ],
-                    multiple=True,
-                    mode=selector.SelectSelectorMode.LIST,
-                )
-            ),
-        }
-    )
 
     return vol.Schema(fields)
 
@@ -266,66 +243,51 @@ def _build_presets_schema(
 
 
 def _build_schedule_schema(defaults: dict[str, Any]) -> vol.Schema:
+    time_sel = selector.TimeSelector()
     fields: dict[Any, Any] = {
         vol.Required(
             CONF_NIGHT_SCHEDULE_ENABLED,
             default=defaults.get(CONF_NIGHT_SCHEDULE_ENABLED, False),
         ): bool,
-    }
-
-    wk_default = defaults.get(CONF_WEEKEND_SENSOR)
-    if wk_default:
-        fields[vol.Optional(CONF_WEEKEND_SENSOR, default=wk_default)] = (
-            _optional_entity_selector(["binary_sensor"])
-        )
-    else:
-        fields[vol.Optional(CONF_WEEKEND_SENSOR)] = _optional_entity_selector(
-            ["binary_sensor"]
-        )
-
-    next_wk_default = defaults.get(CONF_NEXT_DAY_WEEKEND_SENSOR)
-    if next_wk_default:
-        fields[
-            vol.Optional(CONF_NEXT_DAY_WEEKEND_SENSOR, default=next_wk_default)
-        ] = _optional_entity_selector(["binary_sensor"])
-    else:
-        fields[vol.Optional(CONF_NEXT_DAY_WEEKEND_SENSOR)] = (
-            _optional_entity_selector(["binary_sensor"])
-        )
-
-    time_sel = selector.TimeSelector()
-    fields.update(
-        {
-            vol.Required(
+        vol.Optional(
+            CONF_WEEKEND_SENSOR,
+            description={"suggested_value": defaults.get(CONF_WEEKEND_SENSOR)},
+        ): _optional_entity_selector(["binary_sensor"]),
+        vol.Optional(
+            CONF_NEXT_DAY_WEEKEND_SENSOR,
+            description={
+                "suggested_value": defaults.get(CONF_NEXT_DAY_WEEKEND_SENSOR)
+            },
+        ): _optional_entity_selector(["binary_sensor"]),
+        vol.Required(
+            CONF_NIGHT_START_TIME_WORKDAY,
+            default=defaults.get(
                 CONF_NIGHT_START_TIME_WORKDAY,
-                default=defaults.get(
-                    CONF_NIGHT_START_TIME_WORKDAY,
-                    DEFAULT_NIGHT_START_TIME_WORKDAY,
-                ),
-            ): time_sel,
-            vol.Required(
+                DEFAULT_NIGHT_START_TIME_WORKDAY,
+            ),
+        ): time_sel,
+        vol.Required(
+            CONF_NIGHT_START_TIME_WEEKEND,
+            default=defaults.get(
                 CONF_NIGHT_START_TIME_WEEKEND,
-                default=defaults.get(
-                    CONF_NIGHT_START_TIME_WEEKEND,
-                    DEFAULT_NIGHT_START_TIME_WEEKEND,
-                ),
-            ): time_sel,
-            vol.Required(
+                DEFAULT_NIGHT_START_TIME_WEEKEND,
+            ),
+        ): time_sel,
+        vol.Required(
+            CONF_NIGHT_END_TIME_WORKDAY,
+            default=defaults.get(
                 CONF_NIGHT_END_TIME_WORKDAY,
-                default=defaults.get(
-                    CONF_NIGHT_END_TIME_WORKDAY,
-                    DEFAULT_NIGHT_END_TIME_WORKDAY,
-                ),
-            ): time_sel,
-            vol.Required(
+                DEFAULT_NIGHT_END_TIME_WORKDAY,
+            ),
+        ): time_sel,
+        vol.Required(
+            CONF_NIGHT_END_TIME_WEEKEND,
+            default=defaults.get(
                 CONF_NIGHT_END_TIME_WEEKEND,
-                default=defaults.get(
-                    CONF_NIGHT_END_TIME_WEEKEND,
-                    DEFAULT_NIGHT_END_TIME_WEEKEND,
-                ),
-            ): time_sel,
-        }
-    )
+                DEFAULT_NIGHT_END_TIME_WEEKEND,
+            ),
+        ): time_sel,
+    }
 
     return vol.Schema(fields)
 
