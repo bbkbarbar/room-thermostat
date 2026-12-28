@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 import logging
 from typing import Any
 
@@ -25,7 +25,11 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_change,
+)
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
@@ -40,13 +44,25 @@ from .const import (
     CONF_MAX_TEMP,
     CONF_MIN_CYCLE_DURATION,
     CONF_MIN_TEMP,
+    CONF_NEXT_DAY_WEEKEND_SENSOR,
+    CONF_NIGHT_END_TIME_WEEKEND,
+    CONF_NIGHT_END_TIME_WORKDAY,
+    CONF_NIGHT_SCHEDULE_ENABLED,
+    CONF_NIGHT_START_TIME_WEEKEND,
+    CONF_NIGHT_START_TIME_WORKDAY,
     CONF_OPEN_DELAY,
     CONF_OPENING_ENTITY,
     CONF_OPENINGS,
     CONF_PRESET_TEMPS,
     CONF_SENSOR,
+    CONF_WEEKEND_SENSOR,
     DEFAULT_HIGH_TEMP,
     DEFAULT_LOW_TEMP,
+    DEFAULT_NIGHT_END_WEEKEND,
+    DEFAULT_NIGHT_END_WORKDAY,
+    DEFAULT_NIGHT_START_WEEKEND,
+    DEFAULT_NIGHT_START_WORKDAY,
+    PRESET_NIGHT,
     PRESET_NONE,
     PRESET_VENTILATION,
 )
@@ -55,6 +71,16 @@ _LOGGER = logging.getLogger(__name__)
 
 ATTR_TARGET_TEMP_HIGH = "target_temp_high"
 ATTR_TARGET_TEMP_LOW = "target_temp_low"
+
+
+def _parse_time_str(value: str | time | None, fallback: str) -> time:
+    if isinstance(value, time):
+        return value
+    raw = value or fallback
+    parts = [int(p) for p in str(raw).split(":")]
+    while len(parts) < 3:
+        parts.append(0)
+    return time(hour=parts[0], minute=parts[1], second=parts[2])
 
 
 async def async_setup_entry(
@@ -95,6 +121,23 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self._min_cycle_duration = timedelta(seconds=int(cfg[CONF_MIN_CYCLE_DURATION]))
         self._preset_temps: dict[str, dict[str, float]] = cfg.get(CONF_PRESET_TEMPS, {})
         self._openings: list[dict[str, Any]] = cfg.get(CONF_OPENINGS, [])
+
+        # Éjszakai ütemezés
+        self._night_schedule_enabled: bool = bool(cfg.get(CONF_NIGHT_SCHEDULE_ENABLED, False))
+        self._weekend_sensor: str | None = cfg.get(CONF_WEEKEND_SENSOR)
+        self._next_day_weekend_sensor: str | None = cfg.get(CONF_NEXT_DAY_WEEKEND_SENSOR)
+        self._night_start_workday: time = _parse_time_str(
+            cfg.get(CONF_NIGHT_START_TIME_WORKDAY), DEFAULT_NIGHT_START_WORKDAY
+        )
+        self._night_start_weekend: time = _parse_time_str(
+            cfg.get(CONF_NIGHT_START_TIME_WEEKEND), DEFAULT_NIGHT_START_WEEKEND
+        )
+        self._night_end_workday: time = _parse_time_str(
+            cfg.get(CONF_NIGHT_END_TIME_WORKDAY), DEFAULT_NIGHT_END_WORKDAY
+        )
+        self._night_end_weekend: time = _parse_time_str(
+            cfg.get(CONF_NIGHT_END_TIME_WEEKEND), DEFAULT_NIGHT_END_WEEKEND
+        )
 
         self._hvac_mode: HVACMode = HVACMode.HEAT_COOL
         self._preset_mode: str = PRESET_NONE
@@ -170,6 +213,20 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             return HVACAction.COOLING
         return HVACAction.IDLE
 
+    def _is_weekend_mode(self) -> bool:
+        if self._weekend_sensor:
+            state = self.hass.states.get(self._weekend_sensor)
+            if state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                return state.state == STATE_ON
+        return dt_util.now().weekday() >= 5
+
+    def _is_tomorrow_weekend_mode(self) -> bool:
+        if self._next_day_weekend_sensor:
+            state = self.hass.states.get(self._next_day_weekend_sensor)
+            if state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                return state.state == STATE_ON
+        return (dt_util.now() + timedelta(days=1)).weekday() >= 5
+
     def _remaining_cycle_lock_seconds(self) -> int:
         if (
             self._min_cycle_duration.total_seconds() <= 0
@@ -191,6 +248,11 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 self._last_switch_time.isoformat() if self._last_switch_time else None
             ),
             "remaining_cycle_lock_seconds": self._remaining_cycle_lock_seconds(),
+            "night_schedule_enabled": self._night_schedule_enabled,
+            "is_weekend_mode": self._is_weekend_mode() if self._night_schedule_enabled else None,
+            "is_tomorrow_weekend_mode": (
+                self._is_tomorrow_weekend_mode() if self._night_schedule_enabled else None
+            ),
         }
 
     async def async_added_to_hass(self) -> None:
@@ -241,8 +303,99 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 )
             )
 
+        if self._night_schedule_enabled:
+            self.async_on_remove(
+                async_track_time_change(
+                    self.hass,
+                    self._async_night_start_workday_triggered,
+                    hour=self._night_start_workday.hour,
+                    minute=self._night_start_workday.minute,
+                    second=self._night_start_workday.second,
+                )
+            )
+            self.async_on_remove(
+                async_track_time_change(
+                    self.hass,
+                    self._async_night_start_weekend_triggered,
+                    hour=self._night_start_weekend.hour,
+                    minute=self._night_start_weekend.minute,
+                    second=self._night_start_weekend.second,
+                )
+            )
+            self.async_on_remove(
+                async_track_time_change(
+                    self.hass,
+                    self._async_night_end_workday_triggered,
+                    hour=self._night_end_workday.hour,
+                    minute=self._night_end_workday.minute,
+                    second=self._night_end_workday.second,
+                )
+            )
+            self.async_on_remove(
+                async_track_time_change(
+                    self.hass,
+                    self._async_night_end_weekend_triggered,
+                    hour=self._night_end_weekend.hour,
+                    minute=self._night_end_weekend.minute,
+                    second=self._night_end_weekend.second,
+                )
+            )
+
         self._read_initial_sensors()
         await self._async_control_climate()
+
+    @callback
+    def _async_night_start_workday_triggered(self, _now: datetime) -> None:
+        if self._is_tomorrow_weekend_mode():
+            return
+        self._trigger_night_start("munkanap előtti este")
+
+    @callback
+    def _async_night_start_weekend_triggered(self, _now: datetime) -> None:
+        if not self._is_tomorrow_weekend_mode():
+            return
+        self._trigger_night_start("hétvége előtti este")
+
+    def _trigger_night_start(self, label: str) -> None:
+        if self._preset_mode == PRESET_VENTILATION:
+            self._preset_before_ventilation = PRESET_NIGHT
+            self.async_write_ha_state()
+            return
+        if self._preset_mode == PRESET_NONE:
+            _LOGGER.debug(
+                "%s: ütemezett átváltás éjszakai módra (%s)",
+                self._attr_name,
+                label,
+            )
+            self.hass.async_create_task(self.async_set_preset_mode(PRESET_NIGHT))
+
+    @callback
+    def _async_night_end_workday_triggered(self, _now: datetime) -> None:
+        if self._is_weekend_mode():
+            return
+        self._trigger_morning_restore("munkanap")
+
+    @callback
+    def _async_night_end_weekend_triggered(self, _now: datetime) -> None:
+        if not self._is_weekend_mode():
+            return
+        self._trigger_morning_restore("hétvége")
+
+    def _trigger_morning_restore(self, label: str) -> None:
+        if (
+            self._preset_mode == PRESET_VENTILATION
+            and self._preset_before_ventilation == PRESET_NIGHT
+        ):
+            self._preset_before_ventilation = PRESET_NONE
+            self.async_write_ha_state()
+            return
+        if self._preset_mode == PRESET_NIGHT:
+            _LOGGER.debug(
+                "%s: ütemezett reggeli visszaállás Normál módra (%s)",
+                self._attr_name,
+                label,
+            )
+            self.hass.async_create_task(self.async_set_preset_mode(PRESET_NONE))
 
     def _read_initial_sensors(self) -> None:
         s = self.hass.states.get(self._sensor_entity_id)
@@ -292,7 +445,6 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self, preset_mode: str, *, _from_opening: bool = False
     ) -> None:
         if not _from_opening and preset_mode != PRESET_VENTILATION:
-            # Kézi preset váltáskor töröljük a korábbi szellőztetés előtti emléket
             self._preset_before_ventilation = None
 
         if preset_mode == PRESET_NONE:

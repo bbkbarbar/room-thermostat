@@ -19,7 +19,14 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * `Távol` (`away`) – fix értékeket tölt be a beállításokból.
   * `Szellőztetés` (`ventilation`) – fix értékeket tölt be a beállításokból.
   * `Éjszaka` (`night`) – fix értékeket tölt be a beállításokból.
-* **Nyílászáró-figyelés ablakonként / ajtónként:** Egy vagy több `binary_sensor` megadása **külön nyitási** (hány perc után váltson `Szellőztetés` módra) és **zárási** (hány perc után álljon vissza `Normál` módra) késleltetéssel.
+* **Automatikus éjszakai ütemezés:**
+  * Külön beállítható az esti `Éjszaka` mód kezdete **munkanap előtti** és **hétvége/szabadnap előtti** estékre (`night_start_time_workday`, `night_start_time_weekend`).
+  * Külön beállítható a reggeli `Normál` módra való visszaállás **munkanapra** és **hétvégére/szabadnapra** (`night_end_time_workday`, `night_end_time_weekend`).
+  * Opcionális `weekend_sensor` (ma) és `next_day_weekend_sensor` (holnap) `binary_sensor` támogatás ünnepnapokhoz, szabadságokhoz – hiányukban a naptári szombat–vasárnapot használja.
+  * Csak `Normál` módból vált `Éjszaka` módra, illetve csak `Éjszaka` módból áll vissza `Normál` módra (nem írja felül pl. a `Távol` vagy `Eco` módot).
+* **Nyílászáró-figyelés ablakonként / ajtónként:**
+  * Egy vagy több `binary_sensor` megadása **külön nyitási** (hány perc után váltson `Szellőztetés` módra) és **zárási** (hány perc után álljon vissza) késleltetéssel.
+  * Megjegyzi a szellőztetés előtti presetet (`last_preset`), és ablakzárás után arra áll vissza (az éjszakai ütemezéssel is összhangban).
 
 ---
 
@@ -42,6 +49,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 3. Kövesd a több lépéses varázslót:
    * **Alapbeállítások:** termosztát neve, hőmérséklet- és (opcionális) páratartalom-szenzor, fűtés/hűtés kapcsolók (`switch` vagy `input_boolean`), min/max hőmérséklet, `cold_tolerance`, `hot_tolerance`, `min_cycle_duration`.
    * **Preset hőmérsékletek:** külön fűtési és hűtési érték az *Eco*, *Távol*, *Szellőztetés* és *Éjszaka* módokhoz.
+   * **Éjszakai mód ütemezése (opcionális):** engedélyezés, mai/holnapi hétvégi `binary_sensor` kiválasztása, külön esti indulási és reggeli visszaállási időpontok.
    * **Nyílászárók (opcionális):** adj hozzá egy vagy több ablak/ajtó `binary_sensor`-t külön nyitási és zárási késleltetéssel.
 
 Minden beállítás utólag bármikor módosítható az integráció kártyáján lévő **Beállítások (Configure)** gombbal.
@@ -57,8 +65,10 @@ Minden beállítás utólag bármikor módosítható az integráció kártyájá
 | **`heat_cool` (Auto)** | Mindkét határértéket figyeli; ha az egyik kapcsoló bekapcsol, biztosítja, hogy a másik ki legyen kapcsolva. |
 | **`Normál` preset** | Az UI-on módosított célhőfokokat elmenti, és újraindítás után is visszaállítja. |
 | **Egyéb presetek** | Aktiváláskor mindig a Config/Options Flow-ban megadott fix értékeket veszik fel. |
-| **Ablak/ajtó nyitva** | A megadott *nyitási késleltetés* letelte után átvált `Szellőztetés` módra. |
-| **Minden ablak zárva** | A megadott *zárási késleltetés* letelte után visszaáll `Normál` módra. |
+| **Éjszakai ütemezés (este)** | A *holnapi* nap típusa alapján `night_start_time_workday` vagy `night_start_time_weekend` időpontban `Normál` → `Éjszaka`. |
+| **Éjszakai ütemezés (reggel)** | A *mai* nap típusa alapján `night_end_time_workday` vagy `night_end_time_weekend` időpontban `Éjszaka` → `Normál`. |
+| **Ablak/ajtó nyitva** | A megadott *nyitási késleltetés* letelte után elmenti az aktuális presetet, és átvált `Szellőztetés` módra. |
+| **Minden ablak zárva** | A megadott *zárási késleltetés* letelte után visszaáll a szellőztetés előtti presetre (ha közben nem történt kézi váltás). |
 
 ---
 
@@ -67,4 +77,48 @@ Minden beállítás utólag bármikor módosítható az integráció kártyájá
 Az integráció az alábbi hasznos attribútumokat publikálja automatizálásokhoz és diagnosztikához:
 * `saved_none_low`: A `Normál` preset mentett fűtési célhőfoka.
 * `saved_none_high`: A `Normál` preset mentett hűtési célhőfoka.
+* `preset_before_ventilation`: A szellőztetés előtti preset neve, amelyre ablakzárás után vissza fog állni.
 * `triggered_openings`: Azoknak a nyílászáróknak a listája, amelyek jelenleg aktív `Szellőztetés` állapotot tartanak fenn.
+* `last_switch_time`: Az utolsó fűtés/hűtés kapcsolás pontos időpontja (ISO formátum).
+* `remaining_cycle_lock_seconds`: A `min_cycle_duration` ciklusvédelemből hátralévő másodpercek (`0`, ha azonnal kapcsolhat).
+* `night_schedule_enabled`: Aktív-e az automatikus éjszakai ütemezés (`true` / `false`).
+* `is_weekend_mode`: Jelenleg (ma) hétvégi/szabadnapos üzemmód van-e érvényben (ha az ütemezés engedélyezve van).
+* `is_tomorrow_weekend_mode`: Holnap hétvégi/szabadnapos üzemmód lesz-e (ha az ütemezés engedélyezve van).
+
+---
+
+## Változásnapló (Changelog)
+
+### `v1.3.0`
+* **Újdonság:** Külön esti indulási időpont **munkanap előtti** (`night_start_time_workday`) és **hétvége/szabadnap előtti** (`night_start_time_weekend`) estékre.
+* **Újdonság:** Opcionális `next_day_weekend_sensor` (`binary_sensor`) a holnapi nap típusának figyeléséhez (ha nincs megadva, a naptári holnapi nap szombat/vasárnap voltát veszi alapul).
+* **Újdonság:** Új diagnosztikai attribútum: `is_tomorrow_weekend_mode`.
+* **Fejlesztés:** Magyar és angol fordítás (`hu.json`, `en.json`) frissítve az új mezők felirataival és súgószövegeivel.
+
+### `v1.2.0`
+* **Újdonság:** Beépített **éjszakai mód ütemezés** a Config Flow és Options Flow új lépésében (`schedule`):
+  * Külön beállítható `night_start_time`, munkanapi `night_end_time_workday` és hétvégi `night_end_time_weekend` időpontok.
+  * Opcionális `weekend_sensor` (`binary_sensor`) támogatás ünnepnapokhoz, szabadságokhoz és hétvégékhez (ha nincs megadva, a szombat–vasárnapot használja).
+  * Összehangolt működés a `Szellőztetés` móddal: nyitott ablak esetén az ütemező a `preset_before_ventilation` értékét frissíti, így ablakzárás után már a helyes módba tér vissza.
+* **Újdonság:** Új diagnosztikai attribútumok: `night_schedule_enabled` és `is_weekend_mode`.
+* **Fejlesztés:** Magyar és angol fordítás (`hu.json`, `en.json`) kiegészítve az ütemezési lépés felirataival és súgószövegeivel.
+
+### `v1.0.5`
+* **Újdonság:** Szellőztetés előtti preset megjegyzése és automatikus visszaállítása (`last_preset`) – ablakzárás után a termosztát arra a módra áll vissza, amiben a szellőztetés előtt volt (pl. `Eco`, `Távol`, `Éjszaka` vagy `Normál`). Kézi preset váltáskor a mentett érték törlődik.
+* **Újdonság:** Új diagnosztikai attribútumok az entitáson:
+  * `preset_before_ventilation` – a szellőztetés előtti preset neve.
+  * `last_switch_time` – az utolsó fűtés/hűtés kapcsolás pontos időpontja (ISO).
+  * `remaining_cycle_lock_seconds` – a `min_cycle_duration` ciklusvédelemből hátralévő másodpercek.
+* **Fejlesztés:** Részletesebb `debug` naplózás a nyílászáró-alapú módváltásokhoz.
+
+### `v1.0.4`
+* **Fejlesztés:** Teljes magyar (`hu.json`) és angol (`en.json`) feliratozás és súgószövegek (`data_description`) a Config Flow és Options Flow minden lépéséhez.
+
+### `v1.0.3`
+* **Javítás:** `const.py`, `config_flow.py` és `climate.py` szinkronizálása és tisztítása (eltávolítva a téves `CONF_CHEAP_POWER_SENSOR` import).
+
+### `v1.0.2`
+* **Javítás:** `"config_flow": true` hozzáadva a `manifest.json`-höz, így a Home Assistant már UI-alapú integrációként kezeli a YAML helyett.
+
+### `v1.0.0`
+* **Első kiadás:** HACS-kompatibilis `room_thermostat` integráció `OFF`, `Fűtés`, `Hűtés` és `Auto` módokkal, `switch`/`input_boolean` vezérléssel, opcionális páratartalom-mérővel, presetekkel és egyedi késleltetésű nyílászáró-figyeléssel.

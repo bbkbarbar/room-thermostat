@@ -53,6 +53,28 @@
           "night_high": "Hűtési határérték Éjszaka módban."
         }
       },
+      "schedule": {
+        "title": "Éjszakai mód ütemezése",
+        "description": "Opcionális automatikus átváltás Éjszaka módra és visszaállítás Normál módra. Külön időpont adható meg munkanapra és hétvégére/szabadnapra mind az esti induláshoz, mind a reggeli visszaálláshoz.",
+        "data": {
+          "night_schedule_enabled": "Automatikus éjszakai ütemezés engedélyezése",
+          "weekend_sensor": "Hétvégi üzemmód szenzor – MA (opcionális)",
+          "next_day_weekend_sensor": "Hétvégi üzemmód szenzor – HOLNAP (opcionális)",
+          "night_start_time_workday": "Éjszakai mód kezdete (munkanap előtti este)",
+          "night_start_time_weekend": "Éjszakai mód kezdete (hétvége / szabadnap előtti este)",
+          "night_end_time_workday": "Visszaállás Normál módra (munkanap)",
+          "night_end_time_weekend": "Visszaállás Normál módra (hétvége / szabadnap)"
+        },
+        "data_description": {
+          "night_schedule_enabled": "Bekapcsolva a termosztát a megadott időpontokban automatikusan vált a Normál és az Éjszaka preset között.",
+          "weekend_sensor": "Olyan 'binary_sensor', ami ON állapotú, ha MA hétvége/ünnepnap/szabadság van. Ha üres, a szombat–vasárnapot használja.",
+          "next_day_weekend_sensor": "Olyan 'binary_sensor', ami ON állapotú, ha HOLNAP hétvége/ünnepnap/szabadság lesz. Ha üres, a holnapi nap szombat/vasárnap voltát nézi.",
+          "night_start_time_workday": "Ekkor vált át Normál módból Éjszaka módra, ha a holnapi nap munkanap.",
+          "night_start_time_weekend": "Ekkor vált át Normál módból Éjszaka módra, ha a holnapi nap hétvége/szabadnap. (Ha nem akarsz külön időpontot, állítsd ugyanarra.)",
+          "night_end_time_workday": "Ekkor áll vissza Éjszaka módból Normál módra, ha a mai nap munkanap.",
+          "night_end_time_weekend": "Ekkor áll vissza Éjszaka módból Normál módra, ha a mai nap hétvége/szabadnap."
+        }
+      },
       "openings": {
         "title": "Nyílászáró hozzáadása",
         "description": "Válaszd ki a szoba ablak- vagy ajtóérzékelőjét. Ha nincs ilyen, hagyd üresen a mezőt és nyomj a Küldésre.",
@@ -65,7 +87,7 @@
         "data_description": {
           "entity_id": "A 'binary_sensor' entitás (pl. nyitásérzékelő). ON = nyitva, OFF = zárva.",
           "open_delay_minutes": "Hány perc folyamatos nyitva maradás után váltson a termosztát 'Szellőztetés' módra.",
-          "close_delay_minutes": "Hány perc után váltson vissza 'Normál' módra, miután az érzékelő bezárult.",
+          "close_delay_minutes": "Hány perc után váltson vissza a szellőztetés előtti módra, miután az érzékelő bezárult.",
           "add_another": "Kapcsold be, ha a mentés után még egy ablakot/ajtót hozzá szeretnél adni ehhez a szobához."
         }
       }
@@ -125,6 +147,28 @@
           "night_high": "Hűtési határérték Éjszaka módban."
         }
       },
+      "schedule": {
+        "title": "Éjszakai mód ütemezése",
+        "description": "Opcionális automatikus átváltás Éjszaka módra és visszaállítás Normál módra. Külön időpont adható meg munkanapra és hétvégére/szabadnapra mind az esti induláshoz, mind a reggeli visszaálláshoz.",
+        "data": {
+          "night_schedule_enabled": "Automatikus éjszakai ütemezés engedélyezése",
+          "weekend_sensor": "Hétvégi üzemmód szenzor – MA (opcionális)",
+          "next_day_weekend_sensor": "Hétvégi üzemmód szenzor – HOLNAP (opcionális)",
+          "night_start_time_workday": "Éjszakai mód kezdete (munkanap előtti este)",
+          "night_start_time_weekend": "Éjszakai mód kezdete (hétvége / szabadnap előtti este)",
+          "night_end_time_workday": "Visszaállás Normál módra (munkanap)",
+          "night_end_time_weekend": "Visszaállás Normál módra (hétvége / szabadnap)"
+        },
+        "data_description": {
+          "night_schedule_enabled": "Bekapcsolva a termosztát a megadott időpontokban automatikusan vált a Normál és az Éjszaka preset között.",
+          "weekend_sensor": "Olyan 'binary_sensor', ami ON állapotú, ha MA hétvége/ünnepnap/szabadság van. Ha üres, a szombat–vasárnapot használja.",
+          "next_day_weekend_sensor": "Olyan 'binary_sensor', ami ON állapotú, ha HOLNAP hétvége/ünnepnap/szabadság lesz. Ha üres, a holnapi nap szombat/vasárnap voltát nézi.",
+          "night_start_time_workday": "Ekkor vált át Normál módból Éjszaka módra, ha a holnapi nap munkanap.",
+          "night_start_time_weekend": "Ekkor vált át Normál módból Éjszaka módra, ha a holnapi nap hétvége/szabadnap. (Ha nem akarsz külön időpontot, állítsd ugyanarra.)",
+          "night_end_time_workday": "Ekkor áll vissza Éjszaka módból Normál módra, ha a mai nap munkanap.",
+          "night_end_time_weekend": "Ekkor áll vissza Éjszaka módból Normál módra, ha a mai nap hétvége/szabadnap."
+        }
+      },
       "openings_menu": {
         "title": "Nyílászárók",
         "description": "Jelenleg beállított érzékelők: {current_openings}",
@@ -147,7 +191,7 @@
         "data_description": {
           "entity_id": "A 'binary_sensor' entitás (pl. nyitásérzékelő). ON = nyitva, OFF = zárva.",
           "open_delay_minutes": "Hány perc folyamatos nyitva maradás után váltson a termosztát 'Szellőztetés' módra.",
-          "close_delay_minutes": "Hány perc után váltson vissza 'Normál' módra, miután az érzékelő bezárult.",
+          "close_delay_minutes": "Hány perc után váltson vissza a szellőztetés előtti módra, miután az érzékelő bezárult.",
           "add_another": "Kapcsold be, ha a mentés után még egy ablakot/ajtót hozzá szeretnél adni."
         }
       }

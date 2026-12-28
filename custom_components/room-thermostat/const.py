@@ -16,6 +16,15 @@ CONF_OPENING_ENTITY = "entity_id"
 CONF_OPEN_DELAY = "open_delay_minutes"
 CONF_CLOSE_DELAY = "close_delay_minutes"
 
+# Éjszakai ütemezés
+CONF_NIGHT_SCHEDULE_ENABLED = "night_schedule_enabled"
+CONF_WEEKEND_SENSOR = "weekend_sensor"
+CONF_NEXT_DAY_WEEKEND_SENSOR = "next_day_weekend_sensor"
+CONF_NIGHT_START_TIME_WORKDAY = "night_start_time_workday"
+CONF_NIGHT_START_TIME_WEEKEND = "night_start_time_weekend"
+CONF_NIGHT_END_TIME_WORKDAY = "night_end_time_workday"
+CONF_NIGHT_END_TIME_WEEKEND = "night_end_time_weekend"
+
 PRESET_NONE = "none"
 PRESET_ECO = "eco"
 PRESET_AWAY = "away"
@@ -44,3 +53,8 @@ DEFAULT_HOT_TOLERANCE = 0.4
 DEFAULT_MIN_CYCLE_DURATION = 120
 DEFAULT_LOW_TEMP = 22.0
 DEFAULT_HIGH_TEMP = 25.5
+
+DEFAULT_NIGHT_START_WORKDAY = "22:00:00"
+DEFAULT_NIGHT_START_WEEKEND = "23:30:00"
+DEFAULT_NIGHT_END_WORKDAY = "06:30:00"
+DEFAULT_NIGHT_END_WEEKEND = "08:30:00"

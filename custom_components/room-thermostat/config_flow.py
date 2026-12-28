@@ -20,11 +20,18 @@ from .const import (
     CONF_MAX_TEMP,
     CONF_MIN_CYCLE_DURATION,
     CONF_MIN_TEMP,
+    CONF_NEXT_DAY_WEEKEND_SENSOR,
+    CONF_NIGHT_END_TIME_WEEKEND,
+    CONF_NIGHT_END_TIME_WORKDAY,
+    CONF_NIGHT_SCHEDULE_ENABLED,
+    CONF_NIGHT_START_TIME_WEEKEND,
+    CONF_NIGHT_START_TIME_WORKDAY,
     CONF_OPEN_DELAY,
     CONF_OPENING_ENTITY,
     CONF_OPENINGS,
     CONF_PRESET_TEMPS,
     CONF_SENSOR,
+    CONF_WEEKEND_SENSOR,
     DEFAULT_COLD_TOLERANCE,
     DEFAULT_HIGH_TEMP,
     DEFAULT_HOT_TOLERANCE,
@@ -32,6 +39,10 @@ from .const import (
     DEFAULT_MAX_TEMP,
     DEFAULT_MIN_CYCLE_DURATION,
     DEFAULT_MIN_TEMP,
+    DEFAULT_NIGHT_END_WEEKEND,
+    DEFAULT_NIGHT_END_WORKDAY,
+    DEFAULT_NIGHT_START_WEEKEND,
+    DEFAULT_NIGHT_START_WORKDAY,
     DOMAIN,
 )
 
@@ -121,6 +132,49 @@ def _extract_presets(user_input: dict[str, Any]) -> dict[str, dict[str, float]]:
     }
 
 
+def _schedule_schema(defaults: dict[str, Any]) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_NIGHT_SCHEDULE_ENABLED,
+                default=defaults.get(CONF_NIGHT_SCHEDULE_ENABLED, False),
+            ): bool,
+            vol.Optional(
+                CONF_WEEKEND_SENSOR,
+                default=defaults.get(CONF_WEEKEND_SENSOR),
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="binary_sensor")
+            ),
+            vol.Optional(
+                CONF_NEXT_DAY_WEEKEND_SENSOR,
+                default=defaults.get(CONF_NEXT_DAY_WEEKEND_SENSOR),
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="binary_sensor")
+            ),
+            vol.Required(
+                CONF_NIGHT_START_TIME_WORKDAY,
+                default=defaults.get(
+                    CONF_NIGHT_START_TIME_WORKDAY, DEFAULT_NIGHT_START_WORKDAY
+                ),
+            ): selector.TimeSelector(),
+            vol.Required(
+                CONF_NIGHT_START_TIME_WEEKEND,
+                default=defaults.get(
+                    CONF_NIGHT_START_TIME_WEEKEND, DEFAULT_NIGHT_START_WEEKEND
+                ),
+            ): selector.TimeSelector(),
+            vol.Required(
+                CONF_NIGHT_END_TIME_WORKDAY,
+                default=defaults.get(CONF_NIGHT_END_TIME_WORKDAY, DEFAULT_NIGHT_END_WORKDAY),
+            ): selector.TimeSelector(),
+            vol.Required(
+                CONF_NIGHT_END_TIME_WEEKEND,
+                default=defaults.get(CONF_NIGHT_END_TIME_WEEKEND, DEFAULT_NIGHT_END_WEEKEND),
+            ): selector.TimeSelector(),
+        }
+    )
+
+
 def _opening_schema() -> vol.Schema:
     return vol.Schema(
         {
@@ -154,8 +208,14 @@ class RoomThermostatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_presets(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
             self._data[CONF_PRESET_TEMPS] = _extract_presets(user_input)
-            return await self.async_step_openings()
+            return await self.async_step_schedule()
         return self.async_show_form(step_id="presets", data_schema=_presets_schema({}))
+
+    async def async_step_schedule(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            self._data.update(user_input)
+            return await self.async_step_openings()
+        return self.async_show_form(step_id="schedule", data_schema=_schedule_schema({}))
 
     async def async_step_openings(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
@@ -195,8 +255,14 @@ class RoomThermostatOptionsFlow(config_entries.OptionsFlow):
     async def async_step_presets(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
             self._data[CONF_PRESET_TEMPS] = _extract_presets(user_input)
-            return await self.async_step_openings_menu()
+            return await self.async_step_schedule()
         return self.async_show_form(step_id="presets", data_schema=_presets_schema(self._data))
+
+    async def async_step_schedule(self, user_input: dict[str, Any] | None = None):
+        if user_input is not None:
+            self._data.update(user_input)
+            return await self.async_step_openings_menu()
+        return self.async_show_form(step_id="schedule", data_schema=_schedule_schema(self._data))
 
     async def async_step_openings_menu(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:

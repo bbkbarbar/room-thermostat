@@ -53,6 +53,28 @@
           "night_high": "Cooling threshold in Night mode."
         }
       },
+      "schedule": {
+        "title": "Night mode schedule",
+        "description": "Optional automatic switch to Night mode and back to Normal mode with separate times for workdays and weekends/holidays.",
+        "data": {
+          "night_schedule_enabled": "Enable automatic night schedule",
+          "weekend_sensor": "Weekend mode sensor – TODAY (optional)",
+          "next_day_weekend_sensor": "Weekend mode sensor – TOMORROW (optional)",
+          "night_start_time_workday": "Night mode start (before workday)",
+          "night_start_time_weekend": "Night mode start (before weekend / holiday)",
+          "night_end_time_workday": "Return to Normal (workday)",
+          "night_end_time_weekend": "Return to Normal (weekend / holiday)"
+        },
+        "data_description": {
+          "night_schedule_enabled": "Automatically switch between Normal and Night presets at the configured times.",
+          "weekend_sensor": "A 'binary_sensor' that is ON when TODAY is a weekend/holiday. Falls back to Saturday/Sunday if empty.",
+          "next_day_weekend_sensor": "A 'binary_sensor' that is ON when TOMORROW is a weekend/holiday. Falls back to checking if tomorrow is Saturday/Sunday if empty.",
+          "night_start_time_workday": "Time to switch from Normal to Night when tomorrow is a workday.",
+          "night_start_time_weekend": "Time to switch from Normal to Night when tomorrow is a weekend/holiday.",
+          "night_end_time_workday": "Time to return from Night to Normal when today is a workday.",
+          "night_end_time_weekend": "Time to return from Night to Normal when today is a weekend/holiday."
+        }
+      },
       "openings": {
         "title": "Add window / door sensor",
         "description": "Select a window or door sensor for this room. Leave empty and submit to skip.",
@@ -65,7 +87,7 @@
         "data_description": {
           "entity_id": "A 'binary_sensor' entity (opening sensor). ON = open, OFF = closed.",
           "open_delay_minutes": "Minutes the sensor must stay open before switching to 'Ventilation'.",
-          "close_delay_minutes": "Minutes after closing before returning to 'Normal'.",
+          "close_delay_minutes": "Minutes after closing before returning to the previous preset.",
           "add_another": "Enable to add another window/door sensor after saving this one."
         }
       }
@@ -125,6 +147,28 @@
           "night_high": "Cooling threshold in Night mode."
         }
       },
+      "schedule": {
+        "title": "Night mode schedule",
+        "description": "Optional automatic switch to Night mode and back to Normal mode with separate times for workdays and weekends/holidays.",
+        "data": {
+          "night_schedule_enabled": "Enable automatic night schedule",
+          "weekend_sensor": "Weekend mode sensor – TODAY (optional)",
+          "next_day_weekend_sensor": "Weekend mode sensor – TOMORROW (optional)",
+          "night_start_time_workday": "Night mode start (before workday)",
+          "night_start_time_weekend": "Night mode start (before weekend / holiday)",
+          "night_end_time_workday": "Return to Normal (workday)",
+          "night_end_time_weekend": "Return to Normal (weekend / holiday)"
+        },
+        "data_description": {
+          "night_schedule_enabled": "Automatically switch between Normal and Night presets at the configured times.",
+          "weekend_sensor": "A 'binary_sensor' that is ON when TODAY is a weekend/holiday. Falls back to Saturday/Sunday if empty.",
+          "next_day_weekend_sensor": "A 'binary_sensor' that is ON when TOMORROW is a weekend/holiday. Falls back to checking if tomorrow is Saturday/Sunday if empty.",
+          "night_start_time_workday": "Time to switch from Normal to Night when tomorrow is a workday.",
+          "night_start_time_weekend": "Time to switch from Normal to Night when tomorrow is a weekend/holiday.",
+          "night_end_time_workday": "Time to return from Night to Normal when today is a workday.",
+          "night_end_time_weekend": "Time to return from Night to Normal when today is a weekend/holiday."
+        }
+      },
       "openings_menu": {
         "title": "Openings",
         "description": "Currently configured sensors: {current_openings}",
@@ -147,7 +191,7 @@
         "data_description": {
           "entity_id": "A 'binary_sensor' entity (opening sensor). ON = open, OFF = closed.",
           "open_delay_minutes": "Minutes the sensor must stay open before switching to 'Ventilation'.",
-          "close_delay_minutes": "Minutes after closing before returning to 'Normal'.",
+          "close_delay_minutes": "Minutes after closing before returning to the previous preset.",
           "add_another": "Enable to add another window/door sensor after saving this one."
         }
       }
