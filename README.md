@@ -1,12 +1,17 @@
 # Room Thermostat for Home Assistant
 
-Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flow + Options Flow)** konfigurálható fűtés/hűtés termosztát integráció, amely kifejezetten `switch` vagy `input_boolean` alapú vezérléshez készült (például split klímák hőmérséklet-trükkel történő kapcsolgatásához).
+Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flow + Options Flow)** konfigurálható fűtés/hűtés termosztát integráció, amely kifejezetten `switch` vagy `input_boolean` alapú vezérléshez készült (például split klímák hőmérséklet-trükkel történő kapcsolgatásához), **saját, beépített Lovelace kártyával**.
 
 ---
 
 ## Főbb funkciók
 
 * **Csak 4 üzemmód a UI-on:** `Ki` (`off`), `Fűtés` (`heat`), `Hűtés` (`cool`), `Auto` (`heat_cool`) – nincs felesleges dupla módválasztó a termosztát kártyákon.
+* **Beépített egyedi Lovelace kártya (`custom:room-thermostat-card`):**
+  * Automatikusan regisztrálódik (nem kell kézzel az erőforrásokhoz adni).
+  * Követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással).
+  * **`card_mod` nélkül, beépítetten színezi** a kártya hátterét és keretét fűtésnél (narancs) és hűtésnél (kék) – opcionálisan felülírható színekkel.
+  * Dinamikus preset sor: csak az adott szobában engedélyezett preseteket jeleníti meg.
 * **Dinamikus célhőfok-kezelés:**
   * **Auto (`heat_cool`)** módban két célhőmérsékletet (fűtési és hűtési határ) kezel.
   * **Fűtés (`heat`)** és **Hűtés (`cool`)** módban csak egyetlen célhőmérsékletet jelenít meg.
@@ -19,7 +24,6 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * `Távol` (`away`) – opcionális, fix értékeket tölt be a beállításokból.
   * `Szellőztetés` (`ventilation`) – opcionális, fix értékeket tölt be a beállításokból.
   * `Éjszaka` (`night`) – opcionális, fix értékeket tölt be a beállításokból.
-  * Csak a kiválasztott presetek jelennek meg a termosztát kártyán és a beállító varázslóban.
 * **Automatikus éjszakai ütemezés (ha az `Éjszaka` preset engedélyezve van):**
   * Külön beállítható az esti `Éjszaka` mód kezdete **munkanap előtti** és **hétvége/szabadnap előtti** estékre (`night_start_time_workday`, `night_start_time_weekend`).
   * Külön beállítható a reggeli `Normál` módra való visszaállás **munkanapra** és **hétvégére/szabadnapra** (`night_end_time_workday`, `night_end_time_weekend`).
@@ -39,7 +43,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
    * **Repository:** `https://github.com/bbkbarbar/room-thermostat`
    * **Category:** `Integration`
 4. Kattints az **Add** gombra, majd keresd meg a listában a **Room Thermostat** integrációt és telepítsd.
-5. **Indítsd újra a Home Assistantot.**
+5. **Indítsd újra a Home Assistantot** (a kártya betöltéséhez frissítsd a böngészőt `Ctrl+F5`-tel).
 
 ---
 
@@ -54,6 +58,68 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
    * **Nyílászárók (csak ha a `Szellőztetés` engedélyezve van):** adj hozzá egy vagy több ablak/ajtó `binary_sensor`-t külön nyitási és zárási késleltetéssel.
 
 Minden beállítás utólag bármikor módosítható az integráció kártyáján lévő **Beállítások (Configure)** gombbal.
+
+---
+
+## Dashboard kártya használata (`custom:room-thermostat-card`)
+
+### Alap példa (extra szenzorokkal, alapértelmezett színekkel)
+```yaml
+type: custom:room-thermostat-card
+entity: climate.nappali
+name: Nappali
+icon: mdi:air-conditioner
+sensors:
+  - label: Szellőztetés
+    entity: sensor.nappali_szelloztetes
+  - label: Ma
+    entity: sensor.nappali_futes_ma
+  - label: Kint
+    entity: sensor.kulso_homerseklet
+```
+
+### Példa egyedi színekkel és felülírt beállításokkal
+```yaml
+type: custom:room-thermostat-card
+entity: climate.nappali
+name: Nappali
+icon: mdi:air-conditioner
+step: 0.1
+show_header: true
+show_action: true
+show_humidity: true
+heating_bg: "rgba(247, 142, 96, 0.45)"
+heating_border: "2px solid #F44336"
+cooling_bg: "rgba(73, 109, 171, 0.45)"
+cooling_border: "2px solid #2196F3"
+idle_border: "1px solid rgba(255, 255, 255, 0.15)"
+sensors:
+  - label: Szellőztetés
+    entity: sensor.nappali_szelloztetes
+  - label: Ma
+    entity: sensor.nappali_futes_ma
+  - label: Kint
+    entity: sensor.kulso_homerseklet
+    unit_precision: 1
+```
+
+### Kártya opciók
+
+| Paraméter | Kötelező | Alapértelmezett | Leírás |
+| :--- | :---: | :--- | :--- |
+| `entity` | Igen | – | A `climate.*` entitás azonosítója. |
+| `name` | Nem | Entitás neve | A kártya fejlécében megjelenő név. |
+| `icon` | Nem | `mdi:air-conditioner` | A fejlécben megjelenő ikon. |
+| `step` | Nem | `0.1` | A `+` / `-` gombok hőmérséklet-lépésköze (°C). |
+| `show_header` | Nem | `true` | Fejléc (ikon + név) megjelenítése. |
+| `show_action` | Nem | `true` | A `Jelenleg:` sor megjelenítése (pl. `Fűtés`, `Hűtés`, `Készenlét`). |
+| `show_humidity` | Nem | `true` | A `Pára:` sor megjelenítése (ha van páratartalom-szenzor). |
+| `sensors` | Nem | `[]` | Extra infósorok listája (`label`, `entity`, opcionális `unit_precision`). |
+| `heating_bg` | Nem | `rgba(235, 141, 26, 0.3)` | Háttérszín aktív fűtés közben. |
+| `heating_border` | Nem | `2px solid #eb8d1a` | Keret aktív fűtés közben. |
+| `cooling_bg` | Nem | `rgba(33, 150, 243, 0.3)` | Háttérszín aktív hűtés közben. |
+| `cooling_border` | Nem | `2px solid #2196F3` | Keret aktív hűtés közben. |
+| `idle_border` | Nem | `1px solid var(--divider-color, rgba(255, 255, 255, 0.12))` | Keret készenléti / kikapcsolt állapotban. |
 
 ---
 
@@ -90,6 +156,12 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v1.5.0`
+* **Újdonság:** Beépített egyedi Lovelace kártya (`custom:room-thermostat-card`) a `www/room-thermostat-card.js` fájlban, amelyet az integráció automatikusan regisztrál (`__init__.py`).
+* **Újdonság:** A kártya követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással), és `card_mod` nélkül, beépítetten színezi a hátteret és a keretet: fűtésnél narancs, hűtésnél kék tónusú (minden szín felülírható YAML-ből).
+* **Újdonság:** Dinamikus preset sor – automatikusan csak az adott termosztát `enabled_presets` listájában szereplő gombokat jeleníti meg.
+* **Fejlesztés:** `README.md` kiegészítve a kártya YAML példáival (alap és egyedi színezés) és paramétertáblázatával.
 
 ### `v1.4.0`
 * **Újdonság:** Szobánként választható, opcionális presetek (`enabled_presets`) a Config Flow és Options Flow alapbeállításai között:
