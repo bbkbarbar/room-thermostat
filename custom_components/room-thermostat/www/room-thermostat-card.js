@@ -73,6 +73,25 @@ class RoomThermostatCard extends HTMLElement {
     return `${Number(val).toFixed(1).replace(".", ",")} °C`;
   }
 
+  _formatHoursToDuration(val) {
+    const hoursFloat = Number(val);
+    if (Number.isNaN(hoursFloat)) return val;
+    const totalMinutes = Math.round(hoursFloat * 60);
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    return `${h} ó és ${m} p`;
+  }
+
+  _openMoreInfo(entityId) {
+    if (!entityId) return;
+    const event = new CustomEvent("hass-more-info", {
+      bubbles: true,
+      composed: true,
+      detail: { entityId },
+    });
+    this.dispatchEvent(event);
+  }
+
   _callService(service, data) {
     this._hass.callService("climate", service, {
       entity_id: this._config.entity,
@@ -120,6 +139,7 @@ class RoomThermostatCard extends HTMLElement {
       rows.push({
         label: "Aktuális",
         value: this._formatTemp(attrs.current_temperature),
+        entity_id: this._config.entity,
       });
     }
 
@@ -128,6 +148,7 @@ class RoomThermostatCard extends HTMLElement {
       rows.push({
         label: "Jelenleg",
         value: ACTION_LABELS[action] || action,
+        entity_id: this._config.entity,
       });
     }
 
@@ -136,21 +157,28 @@ class RoomThermostatCard extends HTMLElement {
         if (!s.entity) continue;
         const st = this._hass.states[s.entity];
         if (!st) continue;
-        const unit = st.attributes.unit_of_measurement
-          ? ` ${st.attributes.unit_of_measurement}`
-          : "";
+        const rawUnit = st.attributes.unit_of_measurement || "";
+        const unit = rawUnit ? ` ${rawUnit}` : "";
         let val = st.state;
-        if (s.unit_precision !== undefined && !Number.isNaN(Number(val))) {
-          val = Number(val).toFixed(s.unit_precision).replace(".", ",");
-        } else if (
-          st.attributes.unit_of_measurement === "°C" &&
-          !Number.isNaN(Number(val))
+        let display = `${val}${unit}`;
+
+        if (
+          s.format === "duration" ||
+          (rawUnit === "h" && !Number.isNaN(Number(val)))
         ) {
+          display = this._formatHoursToDuration(val);
+        } else if (s.unit_precision !== undefined && !Number.isNaN(Number(val))) {
+          val = Number(val).toFixed(s.unit_precision).replace(".", ",");
+          display = `${val}${unit}`;
+        } else if (rawUnit === "°C" && !Number.isNaN(Number(val))) {
           val = Number(val).toFixed(1).replace(".", ",");
+          display = `${val}${unit}`;
         }
+
         rows.push({
           label: s.label || st.attributes.friendly_name || s.entity,
-          value: `${val}${unit}`,
+          value: display,
+          entity_id: s.entity,
         });
       }
     }
@@ -159,6 +187,7 @@ class RoomThermostatCard extends HTMLElement {
       rows.push({
         label: "Pára",
         value: `${Number(attrs.current_humidity).toFixed(1).replace(".", ",")}%`,
+        entity_id: this._config.entity,
       });
     }
 
@@ -243,13 +272,14 @@ class RoomThermostatCard extends HTMLElement {
       <style>
         :host {
           display: block;
+          container-type: inline-size;
         }
         ha-card {
           background: ${cardBg};
           border: ${cardBorder};
           border-radius: var(--ha-card-border-radius, 12px);
           color: var(--primary-text-color);
-          padding: 14px 14px 12px 14px;
+          padding: 14px 12px 12px 12px;
           backdrop-filter: blur(8px);
           -webkit-backdrop-filter: blur(8px);
           transition: background 0.25s ease, border-color 0.25s ease;
@@ -262,6 +292,7 @@ class RoomThermostatCard extends HTMLElement {
           margin-bottom: 10px;
           font-size: 1.25rem;
           font-weight: 500;
+          cursor: pointer;
         }
         .header ha-icon {
           --mdc-icon-size: 24px;
@@ -270,18 +301,27 @@ class RoomThermostatCard extends HTMLElement {
         }
         .body {
           display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
+          flex-direction: column;
+          gap: 14px;
           margin-bottom: 14px;
         }
         .sensors {
           display: grid;
-          grid-template-columns: auto auto;
-          column-gap: 12px;
+          grid-template-columns: max-content 1fr;
+          justify-content: start;
+          column-gap: 10px;
           row-gap: 4px;
           font-size: 0.92rem;
           line-height: 1.3;
+          padding-left: 4px;
+        }
+        .sensor-row {
+          display: contents;
+          cursor: pointer;
+        }
+        .sensor-row:hover .sensor-label,
+        .sensor-row:hover .sensor-value {
+          opacity: 0.8;
         }
         .sensor-label {
           color: var(--secondary-text-color);
@@ -292,26 +332,27 @@ class RoomThermostatCard extends HTMLElement {
           color: var(--primary-text-color);
           font-weight: 500;
           white-space: nowrap;
+          text-align: left;
         }
         .controls {
           display: flex;
           align-items: center;
-          justify-content: flex-end;
-          gap: 14px;
-          flex-wrap: wrap;
+          justify-content: space-evenly;
+          gap: 12px;
         }
         .temp-control {
           display: flex;
+          flex-direction: column;
           align-items: center;
-          gap: 8px;
+          gap: 2px;
         }
         .temp-btn {
           background: transparent;
           border: none;
           color: var(--primary-text-color);
           cursor: pointer;
-          padding: 4px;
-          border-radius: 50%;
+          padding: 4px 12px;
+          border-radius: 8px;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -321,14 +362,31 @@ class RoomThermostatCard extends HTMLElement {
           background: rgba(255, 255, 255, 0.12);
         }
         .temp-btn ha-icon {
-          --mdc-icon-size: 24px;
+          --mdc-icon-size: 26px;
         }
         .temp-val {
-          font-size: 1.45rem;
+          font-size: 1.6rem;
           font-weight: 400;
-          min-width: 70px;
+          line-height: 1.2;
           text-align: center;
           white-space: nowrap;
+        }
+        @container (min-width: 400px) {
+          .body {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+          }
+          .sensors {
+            flex: 0 0 auto;
+          }
+          .controls {
+            flex: 1 1 auto;
+            justify-content: flex-end;
+            gap: 18px;
+            padding-right: 4px;
+          }
         }
         .mode-row {
           display: grid;
@@ -387,7 +445,7 @@ class RoomThermostatCard extends HTMLElement {
       <ha-card>
         ${
           this._config.show_header
-            ? `<div class="header">
+            ? `<div class="header" data-entity="${this._config.entity}">
                  <ha-icon icon="${icon}"></ha-icon>
                  <span>${name}</span>
                </div>`
@@ -398,9 +456,11 @@ class RoomThermostatCard extends HTMLElement {
           <div class="sensors">
             ${rows
               .map(
-                (r) =>
-                  `<div class="sensor-label">${r.label}:</div>
-                   <div class="sensor-value">${r.value}</div>`
+                (r) => `
+                  <div class="sensor-row" data-entity="${r.entity_id}">
+                    <div class="sensor-label">${r.label}:</div>
+                    <div class="sensor-value">${r.value}</div>
+                  </div>`
               )
               .join("")}
           </div>
@@ -410,32 +470,32 @@ class RoomThermostatCard extends HTMLElement {
               isDual
                 ? `
                   <div class="temp-control" title="Fűtési cél">
-                    <button class="temp-btn" data-type="low" data-delta="-1">
-                      <ha-icon icon="mdi:minus"></ha-icon>
+                    <button class="temp-btn" data-type="low" data-delta="1">
+                      <ha-icon icon="mdi:chevron-up"></ha-icon>
                     </button>
                     <span class="temp-val">${this._formatTemp(lowTemp)}</span>
-                    <button class="temp-btn" data-type="low" data-delta="1">
-                      <ha-icon icon="mdi:plus"></ha-icon>
+                    <button class="temp-btn" data-type="low" data-delta="-1">
+                      <ha-icon icon="mdi:chevron-down"></ha-icon>
                     </button>
                   </div>
                   <div class="temp-control" title="Hűtési cél">
-                    <button class="temp-btn" data-type="high" data-delta="-1">
-                      <ha-icon icon="mdi:minus"></ha-icon>
+                    <button class="temp-btn" data-type="high" data-delta="1">
+                      <ha-icon icon="mdi:chevron-up"></ha-icon>
                     </button>
                     <span class="temp-val">${this._formatTemp(highTemp)}</span>
-                    <button class="temp-btn" data-type="high" data-delta="1">
-                      <ha-icon icon="mdi:plus"></ha-icon>
+                    <button class="temp-btn" data-type="high" data-delta="-1">
+                      <ha-icon icon="mdi:chevron-down"></ha-icon>
                     </button>
                   </div>
                 `
                 : `
                   <div class="temp-control">
-                    <button class="temp-btn" data-type="single" data-delta="-1">
-                      <ha-icon icon="mdi:minus"></ha-icon>
+                    <button class="temp-btn" data-type="single" data-delta="1">
+                      <ha-icon icon="mdi:chevron-up"></ha-icon>
                     </button>
                     <span class="temp-val">${this._formatTemp(singleTemp)}</span>
-                    <button class="temp-btn" data-type="single" data-delta="1">
-                      <ha-icon icon="mdi:plus"></ha-icon>
+                    <button class="temp-btn" data-type="single" data-delta="-1">
+                      <ha-icon icon="mdi:chevron-down"></ha-icon>
                     </button>
                   </div>
                 `
@@ -482,6 +542,16 @@ class RoomThermostatCard extends HTMLElement {
         }
       </ha-card>
     `;
+
+    this.shadowRoot.querySelector(".header")?.addEventListener("click", (e) => {
+      this._openMoreInfo(e.currentTarget.dataset.entity);
+    });
+
+    this.shadowRoot.querySelectorAll(".sensor-row").forEach((row) => {
+      row.addEventListener("click", () => {
+        this._openMoreInfo(row.dataset.entity);
+      });
+    });
 
     this.shadowRoot.querySelectorAll(".temp-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
