@@ -11,12 +11,13 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * Automatikusan regisztrálódik (nem kell kézzel az erőforrásokhoz adni).
   * Követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással).
   * **`card_mod` nélkül, beépítetten színezi** a kártya hátterét és keretét fűtésnél (narancs) és hűtésnél (kék) – opcionálisan felülírható színekkel.
+  * **Skálázható tipográfia és vezérlők:** globális `font_scale`, valamint külön `title_size`, `sensor_size`, `temp_size` és `arrow_size` beállítási lehetőség.
   * Dinamikus preset sor: csak az adott szobában engedélyezett preseteket jeleníti meg.
 * **Dinamikus célhőfok-kezelés:**
   * **Auto (`heat_cool`)** módban két célhőmérsékletet (fűtési és hűtési határ) kezel.
   * **Fűtés (`heat`)** és **Hűtés (`cool`)** módban csak egyetlen célhőmérsékletet jelenít meg.
 * **Rugalmas kapcsolókezelés:** Szobánként külön `switch` vagy `input_boolean` entitást kapcsol `on` / `off` állapotba fűtéshez és hűtéshez.
-* **Szenzorok:** Kötelező hőmérséklet-szenzor és opcionális páratartalom-szenzor (megjelenik a termosztát kártyán).
+* **Szenzorok:** Kötelező hőmérséklet-szenzor és opcionális páratartalom-szenzor (egész számra kerekítve jelenik meg a termosztát kártyán).
 * **Finomhangolható hiszterézis és kompresszorvédelem:** `cold_tolerance` és `hot_tolerance` **0.1 °C-os** lépésekben, valamint `min_cycle_duration` (másodperc) közvetlenül a Config Flow-ból.
 * **Szobánként választható presetek (magyar és angol fordítással):**
   * `Normál` (`none`) – mindig aktív, **emlékszik** az utoljára beállított fűtési és hűtési célhőfokra.
@@ -81,7 +82,7 @@ sensors:
     entity: sensor.udvar_homerseklete
 ```
 
-### Példa egyedi színekkel és felülírt beállításokkal
+### Teljes példa egyedi színekkel és az összes opcionális méretezési beállítással
 ```yaml
 type: custom:room-thermostat-card
 entity: climate.nappali
@@ -91,6 +92,11 @@ step: 0.1
 show_header: true
 show_action: true
 show_humidity: true
+font_scale: 1.1
+title_size: 1.45rem
+sensor_size: 1.05rem
+temp_size: 2rem
+arrow_size: 34px
 heating_bg: "rgba(247, 142, 96, 0.45)"
 heating_border: "2px solid #F44336"
 cooling_bg: "rgba(73, 109, 171, 0.45)"
@@ -101,7 +107,7 @@ sensors:
     entity: sensor.nappali_szelloztetes
   - name: Ma
     entity: sensor.nappali_futes_ma
-  - label: Kint #label can be used instead of name
+  - name: Kint # (a régebbi `label:` kulcs továbbra is támogatott fallbackként)
     entity: sensor.kulso_homerseklet
     unit_precision: 1
 ```
@@ -117,7 +123,12 @@ sensors:
 | `show_header` | Nem | `true` | Fejléc (ikon + név) megjelenítése. |
 | `show_action` | Nem | `true` | A `Jelenleg:` sor megjelenítése (pl. `Fűtés`, `Hűtés`, `Készenlét`). |
 | `show_humidity` | Nem | `true` | A `Pára:` sor megjelenítése (ha van páratartalom-szenzor). |
-| `sensors` | Nem | `[]` | Extra infósorok listája (`label`, `entity`, opcionális `unit_precision`). |
+| `font_scale` | Nem | `1` | Globális méretezési szorzó minden szöveghez és ikonhoz (pl. `1.15` = 15%-kal nagyobb). |
+| `title_size` | Nem | `calc(1.25rem * font_scale)` | A fejléc (név) betűmérete, ha a `font_scale`-től függetlenül szeretnéd állítani. |
+| `sensor_size` | Nem | `calc(0.92rem * font_scale)` | A szenzor sorok (`Aktuális`, `Jelenleg`, extra szenzorok, `Pára`) betűmérete. |
+| `temp_size` | Nem | `calc(1.6rem * font_scale)` | A beállított célhőmérséklet-értékek betűmérete. |
+| `arrow_size` | Nem | `calc(26px * font_scale)` | A felfelé / lefelé hőmérséklet-állító nyilak ikonmérete. |
+| `sensors` | Nem | `[]` | Extra infósorok listája (`name` vagy `label`, `entity`, opcionális `unit_precision` és `format`). |
 | `heating_bg` | Nem | `rgba(235, 141, 26, 0.3)` | Háttérszín aktív fűtés közben. |
 | `heating_border` | Nem | `2px solid #eb8d1a` | Keret aktív fűtés közben. |
 | `cooling_bg` | Nem | `rgba(33, 150, 243, 0.3)` | Háttérszín aktív hűtés közben. |
@@ -160,18 +171,21 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.5.8`
+* **Újdonság:** Opcionális betűméret- és ikonméret-skálázás a kártyán (`font_scale`, `title_size`, `sensor_size`, `temp_size`, `arrow_size`).
+* **v1.5.7:** Bug fix (`config flow` – optional entities can be deleted later)
+* **v1.5.6:** Bug fix (`config flow`)
+* **v1.5.5:** Bug fix (`const.py`)
+* **v1.5.4:** Aktuális állapot megjelenítése a kártyán opcionális (`show_action: false`); `label` renamed → `name` in yaml.
+* **v1.5.3:** Páratartalom kerekítése egész számra, FIX: Törölt páratartalom-szenzor „beragadása”
+* **v1.5.2:** Card layout fix
+* **v1.5.1:** Card lag fixed
+
 ### `v1.5.0`
 * **Újdonság:** Beépített egyedi Lovelace kártya (`custom:room-thermostat-card`) a `www/room-thermostat-card.js` fájlban, amelyet az integráció automatikusan regisztrál (`__init__.py`).
 * **Újdonság:** A kártya követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással), és `card_mod` nélkül, beépítetten színezi a hátteret és a keretet: fűtésnél narancs, hűtésnél kék tónusú (minden szín felülírható YAML-ből).
 * **Újdonság:** Dinamikus preset sor – automatikusan csak az adott termosztát `enabled_presets` listájában szereplő gombokat jeleníti meg.
 * **Fejlesztés:** `README.md` kiegészítve a kártya YAML példáival (alap és egyedi színezés) és paramétertáblázatával.
-* **v1.5.1:** Card lag fixed
-* **v1.5.2:** Card layout fix
-* **v1.5.3:** Páratartalom kerekítése egész számra, FIX: Törölt páratartalom-szenzor „beragadása”
-* **v1.5.4:** Aktuális állapot megjelnítése a kártyán opcionális (show_action: false); label renamed -> name in yaml.
-* **v1.5.5:** Bug fix (`const.py`)
-* **v1.5.6:** Bug fix (`config flow`)
-* **v1.5.7:** Bug fix (`config flow` - optional entites can be deleted later)
 
 ### `v1.4.0`
 * **Újdonság:** Szobánként választható, opcionális presetek (`enabled_presets`) a Config Flow és Options Flow alapbeállításai között:
@@ -189,7 +203,7 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 * **Újdonság:** Beépített **éjszakai mód ütemezés** a Config Flow és Options Flow új lépésében (`schedule`):
   * Külön beállítható `night_start_time`, munkanapi `night_end_time_workday` és hétvégi `night_end_time_weekend` időpontok.
   * Opcionális `weekend_sensor` (`binary_sensor`) támogatás ünnepnapokhoz, szabadságokhoz és hétvégékhez (ha nincs megadva, a szombat–vasárnapot használja).
-  * Összehangolt működés a `Szellőztetés` móddal: nyitott ablak esetén az ütemező a `preset_before_ventilation` értékét frissíti, így ablakzárás után már a helyes módba tér vissza.
+  * Összehangolt működés a `Szellőztetés` móddal: nyitott ablak esetén az ütemező a `preset_before_ventilation` értékét frissíti, így ablakzárás után már a helyes módra tér vissza.
 * **Újdonság:** Új diagnosztikai attribútumok: `night_schedule_enabled` és `is_weekend_mode`.
 
 ### `v1.1.0`
