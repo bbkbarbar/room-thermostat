@@ -1,7 +1,7 @@
 {
   "domain": "room_thermostat",
   "name": "Room Thermostat",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "config_flow": true,
   "documentation": "https://github.com/bbkbarbar/room-thermostat",
   "issue_tracker": "https://github.com/bbkbarbar/room-thermostat/issues",
