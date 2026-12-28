@@ -50,8 +50,8 @@ CONF_NIGHT_END_TIME_WEEKEND = "night_end_time_weekend"
 # Nyílászárók
 CONF_OPENINGS = "openings"
 CONF_OPENING_ENTITY = "entity"
-CONF_OPENING_OPEN_DELAY = "open_delay"
-CONF_OPENING_CLOSE_DELAY = "close_delay"
+CONF_OPENING_OPEN_DELAY = "open_delay_minutes"
+CONF_OPENING_CLOSE_DELAY = "close_delay_minutes"
 
 # Alapértelmezett értékek
 DEFAULT_MIN_TEMP = 15.0

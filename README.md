@@ -169,7 +169,8 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 * **v1.5.2:** Card layout fix
 * **v1.5.3:** Páratartalom kerekítése egész számra, FIX: Törölt páratartalom-szenzor „beragadása”
 * **v1.5.4:** Aktuális állapot megjelnítése a kártyán opcionális (show_action: false); label renamed -> name in yaml.
-* **v1.5.5:** Bug fix
+* **v1.5.5:** Bug fix (`const.py`)
+* **v1.5.6:** Bug fix (`config flow`)
 
 ### `v1.4.0`
 * **Újdonság:** Szobánként választható, opcionális presetek (`enabled_presets`) a Config Flow és Options Flow alapbeállításai között:
