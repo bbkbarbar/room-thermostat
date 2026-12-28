@@ -186,7 +186,7 @@ class RoomThermostatCard extends HTMLElement {
     if (this._config.show_humidity && attrs.current_humidity !== undefined) {
       rows.push({
         label: "Pára",
-        value: `${Number(attrs.current_humidity).toFixed(1).replace(".", ",")}%`,
+        value: `${Math.round(Number(attrs.current_humidity))}%`,
         entity_id: this._config.entity,
       });
     }

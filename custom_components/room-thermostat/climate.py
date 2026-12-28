@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, time, timedelta
 import logging
 from typing import Any
 
 from homeassistant.components.climate import (
+    ATTR_TARGET_TEMP_HIGH,
+    ATTR_TARGET_TEMP_LOW,
+    PRESET_AWAY,
+    PRESET_ECO,
+    PRESET_NONE,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
@@ -23,7 +29,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import (
     async_call_later,
@@ -34,10 +40,13 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONFIGURABLE_PRESETS,
-    CONF_CLOSE_DELAY,
+    ALL_OPTIONAL_PRESETS,
+    CONF_AWAY_COOL_TEMP,
+    CONF_AWAY_HEAT_TEMP,
     CONF_COLD_TOLERANCE,
     CONF_COOLER,
+    CONF_ECO_COOL_TEMP,
+    CONF_ECO_HEAT_TEMP,
     CONF_ENABLED_PRESETS,
     CONF_HEATER,
     CONF_HOT_TOLERANCE,
@@ -46,42 +55,58 @@ from .const import (
     CONF_MIN_CYCLE_DURATION,
     CONF_MIN_TEMP,
     CONF_NEXT_DAY_WEEKEND_SENSOR,
+    CONF_NIGHT_COOL_TEMP,
     CONF_NIGHT_END_TIME_WEEKEND,
     CONF_NIGHT_END_TIME_WORKDAY,
+    CONF_NIGHT_HEAT_TEMP,
     CONF_NIGHT_SCHEDULE_ENABLED,
     CONF_NIGHT_START_TIME_WEEKEND,
     CONF_NIGHT_START_TIME_WORKDAY,
-    CONF_OPEN_DELAY,
+    CONF_OPENING_CLOSE_DELAY,
     CONF_OPENING_ENTITY,
+    CONF_OPENING_OPEN_DELAY,
     CONF_OPENINGS,
-    CONF_PRESET_TEMPS,
-    CONF_SENSOR,
+    CONF_TARGET_SENSOR,
+    CONF_VENTILATION_COOL_TEMP,
+    CONF_VENTILATION_HEAT_TEMP,
     CONF_WEEKEND_SENSOR,
-    DEFAULT_HIGH_TEMP,
-    DEFAULT_LOW_TEMP,
-    DEFAULT_NIGHT_END_WEEKEND,
-    DEFAULT_NIGHT_END_WORKDAY,
-    DEFAULT_NIGHT_START_WEEKEND,
-    DEFAULT_NIGHT_START_WORKDAY,
+    DEFAULT_AWAY_COOL_TEMP,
+    DEFAULT_AWAY_HEAT_TEMP,
+    DEFAULT_COLD_TOLERANCE,
+    DEFAULT_ECO_COOL_TEMP,
+    DEFAULT_ECO_HEAT_TEMP,
+    DEFAULT_HOT_TOLERANCE,
+    DEFAULT_MAX_TEMP,
+    DEFAULT_MIN_CYCLE_DURATION,
+    DEFAULT_MIN_TEMP,
+    DEFAULT_NIGHT_COOL_TEMP,
+    DEFAULT_NIGHT_END_TIME_WEEKEND,
+    DEFAULT_NIGHT_END_TIME_WORKDAY,
+    DEFAULT_NIGHT_HEAT_TEMP,
+    DEFAULT_NIGHT_START_TIME_WEEKEND,
+    DEFAULT_NIGHT_START_TIME_WORKDAY,
+    DEFAULT_VENTILATION_COOL_TEMP,
+    DEFAULT_VENTILATION_HEAT_TEMP,
     PRESET_NIGHT,
-    PRESET_NONE,
     PRESET_VENTILATION,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-ATTR_TARGET_TEMP_HIGH = "target_temp_high"
-ATTR_TARGET_TEMP_LOW = "target_temp_low"
+
+def _get_cfg(data: dict[str, Any], options: dict[str, Any], key: str, default: Any = None) -> Any:
+    """Az options kulcsa akkor is felülírja a data-t, ha explicit None."""
+    if key in options:
+        return options[key]
+    return data.get(key, default)
 
 
-def _parse_time_str(value: str | time | None, fallback: str) -> time:
-    if isinstance(value, time):
-        return value
-    raw = value or fallback
+def _parse_time_str(val: str | time | None, fallback: str) -> time:
+    if isinstance(val, time):
+        return val
+    raw = val or fallback
     parts = [int(p) for p in str(raw).split(":")]
-    while len(parts) < 3:
-        parts.append(0)
-    return time(hour=parts[0], minute=parts[1], second=parts[2])
+    return time(hour=parts[0], minute=parts[1], second=parts[2] if len(parts) > 2 else 0)
 
 
 async def async_setup_entry(
@@ -89,106 +114,206 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    cfg = {**entry.data, **entry.options}
-    async_add_entities([RoomThermostatEntity(entry.entry_id, cfg)])
+    """Létrehozza a Room Thermostat climate entitást."""
+    async_add_entities([RoomThermostatEntity(hass, entry)], update_before_add=True)
 
 
 class RoomThermostatEntity(ClimateEntity, RestoreEntity):
-    _attr_should_poll = False
+    """Szobatermosztát switch/input_boolean alapú vezérléshez."""
+
     _attr_has_entity_name = False
+    _attr_should_poll = False
+    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_target_temperature_step = 0.1
     _attr_hvac_modes = [
         HVACMode.OFF,
         HVACMode.HEAT,
         HVACMode.COOL,
         HVACMode.HEAT_COOL,
     ]
-    _attr_translation_key = "room_thermostat"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
-    _attr_precision = 0.1
-    _attr_target_temperature_step = 0.1
 
-    def __init__(self, entry_id: str, cfg: dict[str, Any]) -> None:
-        self._attr_unique_id = entry_id
-        self._attr_name = cfg[CONF_NAME]
-        self._heater_entity_id: str = cfg[CONF_HEATER]
-        self._cooler_entity_id: str = cfg[CONF_COOLER]
-        self._sensor_entity_id: str = cfg[CONF_SENSOR]
-        self._humidity_entity_id: str | None = cfg.get(CONF_HUMIDITY_SENSOR)
-        self._attr_min_temp = float(cfg[CONF_MIN_TEMP])
-        self._attr_max_temp = float(cfg[CONF_MAX_TEMP])
-        self._cold_tolerance = float(cfg[CONF_COLD_TOLERANCE])
-        self._hot_tolerance = float(cfg[CONF_HOT_TOLERANCE])
-        self._min_cycle_duration = timedelta(seconds=int(cfg[CONF_MIN_CYCLE_DURATION]))
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self._entry = entry
+        data = entry.data
+        options = entry.options
 
-        self._enabled_presets: list[str] = [
-            p
-            for p in CONFIGURABLE_PRESETS
-            if p in cfg.get(CONF_ENABLED_PRESETS, CONFIGURABLE_PRESETS)
+        self._attr_unique_id = entry.entry_id
+        self._attr_name = _get_cfg(data, options, CONF_NAME, "Room Thermostat")
+
+        self._target_sensor: str = _get_cfg(data, options, CONF_TARGET_SENSOR)
+        self._humidity_sensor: str | None = (
+            _get_cfg(data, options, CONF_HUMIDITY_SENSOR) or None
+        )
+        self._heater: str | None = _get_cfg(data, options, CONF_HEATER) or None
+        self._cooler: str | None = _get_cfg(data, options, CONF_COOLER) or None
+
+        self._min_temp: float = float(
+            _get_cfg(data, options, CONF_MIN_TEMP, DEFAULT_MIN_TEMP)
+        )
+        self._max_temp: float = float(
+            _get_cfg(data, options, CONF_MAX_TEMP, DEFAULT_MAX_TEMP)
+        )
+        self._cold_tolerance: float = float(
+            _get_cfg(data, options, CONF_COLD_TOLERANCE, DEFAULT_COLD_TOLERANCE)
+        )
+        self._hot_tolerance: float = float(
+            _get_cfg(data, options, CONF_HOT_TOLERANCE, DEFAULT_HOT_TOLERANCE)
+        )
+        self._min_cycle_duration: int = int(
+            _get_cfg(data, options, CONF_MIN_CYCLE_DURATION, DEFAULT_MIN_CYCLE_DURATION)
+        )
+
+        enabled_opt = _get_cfg(
+            data, options, CONF_ENABLED_PRESETS, list(ALL_OPTIONAL_PRESETS)
+        )
+        self._enabled_presets: list[str] = [PRESET_NONE] + [
+            p for p in enabled_opt if p in ALL_OPTIONAL_PRESETS
         ]
-        self._attr_preset_modes = [PRESET_NONE, *self._enabled_presets]
-        self._preset_temps: dict[str, dict[str, float]] = cfg.get(CONF_PRESET_TEMPS, {})
-        self._openings: list[dict[str, Any]] = cfg.get(CONF_OPENINGS, [])
 
-        # Éjszakai ütemezés (csak ha a night preset engedélyezve van)
-        self._night_schedule_enabled: bool = (
-            bool(cfg.get(CONF_NIGHT_SCHEDULE_ENABLED, False))
-            and PRESET_NIGHT in self._enabled_presets
+        self._preset_temps: dict[str, tuple[float, float]] = {
+            PRESET_ECO: (
+                float(_get_cfg(data, options, CONF_ECO_HEAT_TEMP, DEFAULT_ECO_HEAT_TEMP)),
+                float(_get_cfg(data, options, CONF_ECO_COOL_TEMP, DEFAULT_ECO_COOL_TEMP)),
+            ),
+            PRESET_AWAY: (
+                float(_get_cfg(data, options, CONF_AWAY_HEAT_TEMP, DEFAULT_AWAY_HEAT_TEMP)),
+                float(_get_cfg(data, options, CONF_AWAY_COOL_TEMP, DEFAULT_AWAY_COOL_TEMP)),
+            ),
+            PRESET_VENTILATION: (
+                float(
+                    _get_cfg(
+                        data,
+                        options,
+                        CONF_VENTILATION_HEAT_TEMP,
+                        DEFAULT_VENTILATION_HEAT_TEMP,
+                    )
+                ),
+                float(
+                    _get_cfg(
+                        data,
+                        options,
+                        CONF_VENTILATION_COOL_TEMP,
+                        DEFAULT_VENTILATION_COOL_TEMP,
+                    )
+                ),
+            ),
+            PRESET_NIGHT: (
+                float(_get_cfg(data, options, CONF_NIGHT_HEAT_TEMP, DEFAULT_NIGHT_HEAT_TEMP)),
+                float(_get_cfg(data, options, CONF_NIGHT_COOL_TEMP, DEFAULT_NIGHT_COOL_TEMP)),
+            ),
+        }
+
+        self._night_schedule_enabled: bool = bool(
+            PRESET_NIGHT in self._enabled_presets
+            and _get_cfg(data, options, CONF_NIGHT_SCHEDULE_ENABLED, False)
         )
-        self._weekend_sensor: str | None = cfg.get(CONF_WEEKEND_SENSOR)
-        self._next_day_weekend_sensor: str | None = cfg.get(CONF_NEXT_DAY_WEEKEND_SENSOR)
-        self._night_start_workday: time = _parse_time_str(
-            cfg.get(CONF_NIGHT_START_TIME_WORKDAY), DEFAULT_NIGHT_START_WORKDAY
+        self._weekend_sensor: str | None = (
+            _get_cfg(data, options, CONF_WEEKEND_SENSOR) or None
         )
-        self._night_start_weekend: time = _parse_time_str(
-            cfg.get(CONF_NIGHT_START_TIME_WEEKEND), DEFAULT_NIGHT_START_WEEKEND
+        self._next_day_weekend_sensor: str | None = (
+            _get_cfg(data, options, CONF_NEXT_DAY_WEEKEND_SENSOR) or None
         )
-        self._night_end_workday: time = _parse_time_str(
-            cfg.get(CONF_NIGHT_END_TIME_WORKDAY), DEFAULT_NIGHT_END_WORKDAY
+        self._night_start_workday = _parse_time_str(
+            _get_cfg(data, options, CONF_NIGHT_START_TIME_WORKDAY),
+            DEFAULT_NIGHT_START_TIME_WORKDAY,
         )
-        self._night_end_weekend: time = _parse_time_str(
-            cfg.get(CONF_NIGHT_END_TIME_WEEKEND), DEFAULT_NIGHT_END_WEEKEND
+        self._night_start_weekend = _parse_time_str(
+            _get_cfg(data, options, CONF_NIGHT_START_TIME_WEEKEND),
+            DEFAULT_NIGHT_START_TIME_WEEKEND,
+        )
+        self._night_end_workday = _parse_time_str(
+            _get_cfg(data, options, CONF_NIGHT_END_TIME_WORKDAY),
+            DEFAULT_NIGHT_END_TIME_WORKDAY,
+        )
+        self._night_end_weekend = _parse_time_str(
+            _get_cfg(data, options, CONF_NIGHT_END_TIME_WEEKEND),
+            DEFAULT_NIGHT_END_TIME_WEEKEND,
         )
 
-        self._hvac_mode: HVACMode = HVACMode.HEAT_COOL
+        raw_openings = (
+            _get_cfg(data, options, CONF_OPENINGS, [])
+            if PRESET_VENTILATION in self._enabled_presets
+            else []
+        )
+        self._openings: list[dict[str, Any]] = [
+            o for o in (raw_openings or []) if o.get(CONF_OPENING_ENTITY)
+        ]
+
+        # Belső állapot
+        self._hvac_mode: HVACMode = HVACMode.OFF
         self._preset_mode: str = PRESET_NONE
+        self._saved_none_low: float = 22.0
+        self._saved_none_high: float = 25.0
+        self._target_temp_low: float = 22.0
+        self._target_temp_high: float = 25.0
+        self._current_temp: float | None = None
+        self._current_humidity: float | None = None
+        self._last_switch_time: datetime | None = None
         self._preset_before_ventilation: str | None = None
-        self._cur_temp: float | None = None
-        self._cur_humidity: float | None = None
-
-        self._target_temp_low: float = DEFAULT_LOW_TEMP
-        self._target_temp_high: float = DEFAULT_HIGH_TEMP
-
-        self._saved_none_low: float = DEFAULT_LOW_TEMP
-        self._saved_none_high: float = DEFAULT_HIGH_TEMP
-
-        self._last_switch_time = None
-        self._open_timers: dict[str, Any] = {}
-        self._close_timers: dict[str, Any] = {}
         self._triggered_openings: set[str] = set()
+        self._opening_timers: dict[str, CALLBACK_TYPE] = {}
+        self._close_timer: CALLBACK_TYPE | None = None
+        self._unsub_listeners: list[CALLBACK_TYPE] = []
+        self._control_lock = asyncio.Lock()
 
     @property
-    def supported_features(self) -> ClimateEntityFeature:
-        base = ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
-        if len(self._attr_preset_modes) > 1:
-            base |= ClimateEntityFeature.PRESET_MODE
-        if self._hvac_mode == HVACMode.HEAT_COOL:
-            return base | ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
-        return base | ClimateEntityFeature.TARGET_TEMPERATURE
+    def min_temp(self) -> float:
+        return self._min_temp
+
+    @property
+    def max_temp(self) -> float:
+        return self._max_temp
+
+    @property
+    def hvac_mode(self) -> HVACMode:
+        return self._hvac_mode
+
+    @property
+    def hvac_action(self) -> HVACAction:
+        if self._hvac_mode == HVACMode.OFF:
+            return HVACAction.OFF
+        if self._heater and self._is_entity_on(self._heater):
+            return HVACAction.HEATING
+        if self._cooler and self._is_entity_on(self._cooler):
+            return HVACAction.COOLING
+        return HVACAction.IDLE
 
     @property
     def current_temperature(self) -> float | None:
-        return self._cur_temp
+        return self._current_temp
 
     @property
     def current_humidity(self) -> float | None:
-        return self._cur_humidity
+        return self._current_humidity
+
+    @property
+    def preset_mode(self) -> str:
+        return self._preset_mode
+
+    @property
+    def preset_modes(self) -> list[str]:
+        return list(self._enabled_presets)
+
+    @property
+    def supported_features(self) -> ClimateEntityFeature:
+        features = (
+            ClimateEntityFeature.PRESET_MODE
+            | ClimateEntityFeature.TURN_ON
+            | ClimateEntityFeature.TURN_OFF
+        )
+        if self._hvac_mode == HVACMode.HEAT_COOL:
+            features |= ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
+        else:
+            features |= ClimateEntityFeature.TARGET_TEMPERATURE
+        return features
 
     @property
     def target_temperature(self) -> float | None:
-        if self._hvac_mode == HVACMode.HEAT:
-            return self._target_temp_low
         if self._hvac_mode == HVACMode.COOL:
             return self._target_temp_high
+        if self._hvac_mode == HVACMode.HEAT:
+            return self._target_temp_low
         return None
 
     @property
@@ -204,51 +329,14 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         return None
 
     @property
-    def hvac_mode(self) -> HVACMode:
-        return self._hvac_mode
-
-    @property
-    def preset_mode(self) -> str:
-        return self._preset_mode
-
-    @property
-    def hvac_action(self) -> HVACAction:
-        if self._hvac_mode == HVACMode.OFF:
-            return HVACAction.OFF
-        if self.hass.states.is_state(self._heater_entity_id, STATE_ON):
-            return HVACAction.HEATING
-        if self.hass.states.is_state(self._cooler_entity_id, STATE_ON):
-            return HVACAction.COOLING
-        return HVACAction.IDLE
-
-    def _is_weekend_mode(self) -> bool:
-        if self._weekend_sensor:
-            state = self.hass.states.get(self._weekend_sensor)
-            if state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-                return state.state == STATE_ON
-        return dt_util.now().weekday() >= 5
-
-    def _is_tomorrow_weekend_mode(self) -> bool:
-        if self._next_day_weekend_sensor:
-            state = self.hass.states.get(self._next_day_weekend_sensor)
-            if state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-                return state.state == STATE_ON
-        return (dt_util.now() + timedelta(days=1)).weekday() >= 5
-
-    def _remaining_cycle_lock_seconds(self) -> int:
-        if (
-            self._min_cycle_duration.total_seconds() <= 0
-            or self._last_switch_time is None
-        ):
-            return 0
-        elapsed = (dt_util.utcnow() - self._last_switch_time).total_seconds()
-        remaining = self._min_cycle_duration.total_seconds() - elapsed
-        return max(0, int(round(remaining)))
-
-    @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {
-            "enabled_presets": self._attr_preset_modes,
+        remaining = 0
+        if self._last_switch_time and self._min_cycle_duration > 0:
+            elapsed = (dt_util.utcnow() - self._last_switch_time).total_seconds()
+            remaining = max(0, int(round(self._min_cycle_duration - elapsed)))
+
+        attrs: dict[str, Any] = {
+            "enabled_presets": list(self._enabled_presets),
             "saved_none_low": self._saved_none_low,
             "saved_none_high": self._saved_none_high,
             "preset_before_ventilation": self._preset_before_ventilation,
@@ -256,30 +344,56 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             "last_switch_time": (
                 self._last_switch_time.isoformat() if self._last_switch_time else None
             ),
-            "remaining_cycle_lock_seconds": self._remaining_cycle_lock_seconds(),
+            "remaining_cycle_lock_seconds": remaining,
             "night_schedule_enabled": self._night_schedule_enabled,
-            "is_weekend_mode": self._is_weekend_mode() if self._night_schedule_enabled else None,
-            "is_tomorrow_weekend_mode": (
-                self._is_tomorrow_weekend_mode() if self._night_schedule_enabled else None
-            ),
         }
+        if self._night_schedule_enabled:
+            attrs["is_weekend_mode"] = self._is_weekend_today()
+            attrs["is_tomorrow_weekend_mode"] = self._is_weekend_tomorrow()
+        return attrs
+
+    def _is_entity_on(self, entity_id: str | None) -> bool:
+        if not entity_id:
+            return False
+        st = self.hass.states.get(entity_id)
+        return st is not None and st.state == STATE_ON
+
+    def _is_weekend_today(self) -> bool:
+        if self._weekend_sensor:
+            st = self.hass.states.get(self._weekend_sensor)
+            if st and st.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                return st.state == STATE_ON
+        return dt_util.now().weekday() >= 5
+
+    def _is_weekend_tomorrow(self) -> bool:
+        if self._next_day_weekend_sensor:
+            st = self.hass.states.get(self._next_day_weekend_sensor)
+            if st and st.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                return st.state == STATE_ON
+        return (dt_util.now() + timedelta(days=1)).weekday() >= 5
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
 
         old_state = await self.async_get_last_state()
         if old_state is not None:
-            if old_state.state in self._attr_hvac_modes:
+            if old_state.state in (
+                HVACMode.OFF,
+                HVACMode.HEAT,
+                HVACMode.COOL,
+                HVACMode.HEAT_COOL,
+            ):
                 self._hvac_mode = HVACMode(old_state.state)
+
             attrs = old_state.attributes
-            if "saved_none_low" in attrs:
+            if attrs.get("saved_none_low") is not None:
                 self._saved_none_low = float(attrs["saved_none_low"])
-            if "saved_none_high" in attrs:
+            if attrs.get("saved_none_high") is not None:
                 self._saved_none_high = float(attrs["saved_none_high"])
-            if (prev_p := attrs.get("preset_before_ventilation")) in self._attr_preset_modes:
-                self._preset_before_ventilation = prev_p
-            if (pm := attrs.get("preset_mode")) in self._attr_preset_modes:
-                self._preset_mode = pm
+
+            restored_preset = attrs.get("preset_mode", PRESET_NONE)
+            if restored_preset in self._enabled_presets:
+                self._preset_mode = restored_preset
             else:
                 self._preset_mode = PRESET_NONE
 
@@ -287,344 +401,340 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 self._target_temp_low = self._saved_none_low
                 self._target_temp_high = self._saved_none_high
             elif self._preset_mode in self._preset_temps:
-                self._target_temp_low = self._preset_temps[self._preset_mode]["low"]
-                self._target_temp_high = self._preset_temps[self._preset_mode]["high"]
+                self._target_temp_low, self._target_temp_high = self._preset_temps[
+                    self._preset_mode
+                ]
 
-        self.async_on_remove(
+            if attrs.get("last_switch_time"):
+                parsed = dt_util.parse_datetime(attrs["last_switch_time"])
+                if parsed is not None:
+                    self._last_switch_time = parsed
+
+        # Szenzorok kezdeti beolvasása
+        self._update_sensor_values()
+
+        # Állapotfigyelők
+        tracked = [self._target_sensor]
+        if self._humidity_sensor:
+            tracked.append(self._humidity_sensor)
+        if self._heater:
+            tracked.append(self._heater)
+        if self._cooler:
+            tracked.append(self._cooler)
+
+        self._unsub_listeners.append(
             async_track_state_change_event(
-                self.hass, [self._sensor_entity_id], self._async_sensor_changed
+                self.hass, tracked, self._async_sensor_or_switch_changed
             )
         )
-        if self._humidity_entity_id:
-            self.async_on_remove(
-                async_track_state_change_event(
-                    self.hass, [self._humidity_entity_id], self._async_humidity_changed
-                )
-            )
-        self.async_on_remove(
-            async_track_state_change_event(
-                self.hass,
-                [self._heater_entity_id, self._cooler_entity_id],
-                self._async_switch_changed,
-            )
-        )
-        if PRESET_VENTILATION in self._enabled_presets and (
-            opening_ids := [o[CONF_OPENING_ENTITY] for o in self._openings]
-        ):
-            self.async_on_remove(
+
+        # Nyílászárók figyelése
+        if self._openings:
+            opening_ids = [o[CONF_OPENING_ENTITY] for o in self._openings]
+            self._unsub_listeners.append(
                 async_track_state_change_event(
                     self.hass, opening_ids, self._async_opening_changed
                 )
             )
 
+        # Éjszakai ütemezés
         if self._night_schedule_enabled:
-            self.async_on_remove(
+            self._register_night_schedules()
+
+        await self._async_control_hvac()
+        self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        for unsub in self._unsub_listeners:
+            unsub()
+        self._unsub_listeners.clear()
+        for cancel in self._opening_timers.values():
+            cancel()
+        self._opening_timers.clear()
+        if self._close_timer:
+            self._close_timer()
+            self._close_timer = None
+
+    def _register_night_schedules(self) -> None:
+        for t, is_weekend_target in (
+            (self._night_start_workday, False),
+            (self._night_start_weekend, True),
+        ):
+            self._unsub_listeners.append(
                 async_track_time_change(
                     self.hass,
-                    self._async_night_start_workday_triggered,
-                    hour=self._night_start_workday.hour,
-                    minute=self._night_start_workday.minute,
-                    second=self._night_start_workday.second,
+                    lambda _now, wk=is_weekend_target: self.hass.async_create_task(
+                        self._async_night_start_trigger(wk)
+                    ),
+                    hour=t.hour,
+                    minute=t.minute,
+                    second=t.second,
                 )
             )
-            self.async_on_remove(
+        for t, is_weekend_target in (
+            (self._night_end_workday, False),
+            (self._night_end_weekend, True),
+        ):
+            self._unsub_listeners.append(
                 async_track_time_change(
                     self.hass,
-                    self._async_night_start_weekend_triggered,
-                    hour=self._night_start_weekend.hour,
-                    minute=self._night_start_weekend.minute,
-                    second=self._night_start_weekend.second,
-                )
-            )
-            self.async_on_remove(
-                async_track_time_change(
-                    self.hass,
-                    self._async_night_end_workday_triggered,
-                    hour=self._night_end_workday.hour,
-                    minute=self._night_end_workday.minute,
-                    second=self._night_end_workday.second,
-                )
-            )
-            self.async_on_remove(
-                async_track_time_change(
-                    self.hass,
-                    self._async_night_end_weekend_triggered,
-                    hour=self._night_end_weekend.hour,
-                    minute=self._night_end_weekend.minute,
-                    second=self._night_end_weekend.second,
+                    lambda _now, wk=is_weekend_target: self.hass.async_create_task(
+                        self._async_night_end_trigger(wk)
+                    ),
+                    hour=t.hour,
+                    minute=t.minute,
+                    second=t.second,
                 )
             )
 
-        self._read_initial_sensors()
-        await self._async_control_climate()
-
-    @callback
-    def _async_night_start_workday_triggered(self, _now: datetime) -> None:
-        if self._is_tomorrow_weekend_mode():
+    async def _async_night_start_trigger(self, for_weekend: bool) -> None:
+        if self._is_weekend_tomorrow() != for_weekend:
             return
-        self._trigger_night_start("munkanap előtti este")
-
-    @callback
-    def _async_night_start_weekend_triggered(self, _now: datetime) -> None:
-        if not self._is_tomorrow_weekend_mode():
-            return
-        self._trigger_night_start("hétvége előtti este")
-
-    def _trigger_night_start(self, label: str) -> None:
         if self._preset_mode == PRESET_VENTILATION:
-            self._preset_before_ventilation = PRESET_NIGHT
-            self.async_write_ha_state()
+            if self._preset_before_ventilation == PRESET_NONE:
+                self._preset_before_ventilation = PRESET_NIGHT
+                self.async_write_ha_state()
             return
         if self._preset_mode == PRESET_NONE:
-            _LOGGER.debug(
-                "%s: ütemezett átváltás éjszakai módra (%s)",
-                self._attr_name,
-                label,
-            )
-            self.hass.async_create_task(self.async_set_preset_mode(PRESET_NIGHT))
+            await self._async_apply_preset(PRESET_NIGHT, manual=False)
 
-    @callback
-    def _async_night_end_workday_triggered(self, _now: datetime) -> None:
-        if self._is_weekend_mode():
+    async def _async_night_end_trigger(self, for_weekend: bool) -> None:
+        if self._is_weekend_today() != for_weekend:
             return
-        self._trigger_morning_restore("munkanap")
-
-    @callback
-    def _async_night_end_weekend_triggered(self, _now: datetime) -> None:
-        if not self._is_weekend_mode():
-            return
-        self._trigger_morning_restore("hétvége")
-
-    def _trigger_morning_restore(self, label: str) -> None:
-        if (
-            self._preset_mode == PRESET_VENTILATION
-            and self._preset_before_ventilation == PRESET_NIGHT
-        ):
-            self._preset_before_ventilation = PRESET_NONE
-            self.async_write_ha_state()
+        if self._preset_mode == PRESET_VENTILATION:
+            if self._preset_before_ventilation == PRESET_NIGHT:
+                self._preset_before_ventilation = PRESET_NONE
+                self.async_write_ha_state()
             return
         if self._preset_mode == PRESET_NIGHT:
-            _LOGGER.debug(
-                "%s: ütemezett reggeli visszaállás Normál módra (%s)",
-                self._attr_name,
-                label,
-            )
-            self.hass.async_create_task(self.async_set_preset_mode(PRESET_NONE))
+            await self._async_apply_preset(PRESET_NONE, manual=False)
 
-    def _read_initial_sensors(self) -> None:
-        s = self.hass.states.get(self._sensor_entity_id)
-        if s and s.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+    def _update_sensor_values(self) -> None:
+        temp_st = self.hass.states.get(self._target_sensor)
+        if temp_st and temp_st.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             try:
-                self._cur_temp = float(s.state)
+                self._current_temp = float(temp_st.state)
             except ValueError:
                 pass
-        if self._humidity_entity_id:
-            h = self.hass.states.get(self._humidity_entity_id)
-            if h and h.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+
+        if self._humidity_sensor:
+            hum_st = self.hass.states.get(self._humidity_sensor)
+            if hum_st and hum_st.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 try:
-                    self._cur_humidity = float(h.state)
+                    self._current_humidity = float(hum_st.state)
                 except ValueError:
                     pass
-
-    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
-        self._hvac_mode = hvac_mode
-        if hvac_mode == HVACMode.OFF:
-            await self._async_turn_off(self._heater_entity_id)
-            await self._async_turn_off(self._cooler_entity_id)
         else:
-            await self._async_control_climate(force=True)
-        self.async_write_ha_state()
+            self._current_humidity = None
 
-    async def async_set_temperature(self, **kwargs: Any) -> None:
-        if self._hvac_mode == HVACMode.HEAT_COOL:
-            if (low := kwargs.get(ATTR_TARGET_TEMP_LOW)) is not None:
-                self._target_temp_low = float(low)
-            if (high := kwargs.get(ATTR_TARGET_TEMP_HIGH)) is not None:
-                self._target_temp_high = float(high)
-        elif self._hvac_mode == HVACMode.HEAT:
-            if (temp := kwargs.get(ATTR_TEMPERATURE)) is not None:
-                self._target_temp_low = float(temp)
-        elif self._hvac_mode == HVACMode.COOL:
-            if (temp := kwargs.get(ATTR_TEMPERATURE)) is not None:
-                self._target_temp_high = float(temp)
-
-        if self._preset_mode == PRESET_NONE:
-            self._saved_none_low = self._target_temp_low
-            self._saved_none_high = self._target_temp_high
-
-        await self._async_control_climate(force=True)
-        self.async_write_ha_state()
-
-    async def async_set_preset_mode(
-        self, preset_mode: str, *, _from_opening: bool = False
-    ) -> None:
-        if preset_mode not in self._attr_preset_modes:
-            return
-
-        if not _from_opening and preset_mode != PRESET_VENTILATION:
-            self._preset_before_ventilation = None
-
-        if preset_mode == PRESET_NONE:
-            self._preset_mode = PRESET_NONE
-            self._target_temp_low = self._saved_none_low
-            self._target_temp_high = self._saved_none_high
-        elif preset_mode in self._preset_temps:
-            self._preset_mode = preset_mode
-            self._target_temp_low = self._preset_temps[preset_mode]["low"]
-            self._target_temp_high = self._preset_temps[preset_mode]["high"]
-
-        await self._async_control_climate(force=True)
+    @callback
+    def _async_sensor_or_switch_changed(self, event: Event) -> None:
+        self._update_sensor_values()
+        self.hass.async_create_task(self._async_control_hvac())
         self.async_write_ha_state()
 
     @callback
-    def _async_sensor_changed(self, event) -> None:
-        new_state = event.data.get("new_state")
-        if new_state is None or new_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-            return
-        try:
-            self._cur_temp = float(new_state.state)
-        except ValueError:
-            return
-        self.hass.async_create_task(self._async_control_climate())
-        self.async_write_ha_state()
-
-    @callback
-    def _async_humidity_changed(self, event) -> None:
-        new_state = event.data.get("new_state")
-        if new_state is None or new_state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-            return
-        try:
-            self._cur_humidity = float(new_state.state)
-        except ValueError:
-            return
-        self.async_write_ha_state()
-
-    @callback
-    def _async_switch_changed(self, event) -> None:
-        self.async_write_ha_state()
-
-    @callback
-    def _async_opening_changed(self, event) -> None:
+    def _async_opening_changed(self, event: Event) -> None:
         entity_id = event.data.get("entity_id")
         new_state = event.data.get("new_state")
-        if not new_state or not entity_id:
+        if not entity_id or not new_state:
             return
 
-        cfg = next((o for o in self._openings if o[CONF_OPENING_ENTITY] == entity_id), None)
+        cfg = next(
+            (o for o in self._openings if o[CONF_OPENING_ENTITY] == entity_id),
+            None,
+        )
         if not cfg:
             return
 
-        open_delay = timedelta(minutes=int(cfg.get(CONF_OPEN_DELAY, 0)))
-        close_delay = timedelta(minutes=int(cfg.get(CONF_CLOSE_DELAY, 0)))
-
-        if entity_id in self._open_timers:
-            self._open_timers.pop(entity_id)()
-        if entity_id in self._close_timers:
-            self._close_timers.pop(entity_id)()
-
         if new_state.state == STATE_ON:
-            @callback
-            def _on_open_timeout(_now) -> None:
-                self._open_timers.pop(entity_id, None)
-                self._triggered_openings.add(entity_id)
-                if self._preset_mode != PRESET_VENTILATION:
-                    self._preset_before_ventilation = self._preset_mode
-                    _LOGGER.debug(
-                        "%s: %s nyitva maradt, átváltás szellőztetésre (előző preset: %s)",
-                        self._attr_name,
-                        entity_id,
-                        self._preset_before_ventilation,
-                    )
-                    self.hass.async_create_task(
-                        self.async_set_preset_mode(PRESET_VENTILATION, _from_opening=True)
-                    )
-                else:
-                    self.async_write_ha_state()
-
-            if open_delay.total_seconds() > 0:
-                self._open_timers[entity_id] = async_call_later(
-                    self.hass, open_delay, _on_open_timeout
+            if self._close_timer:
+                self._close_timer()
+                self._close_timer = None
+            if entity_id in self._opening_timers:
+                self._opening_timers[entity_id]()
+            delay_min = float(cfg.get(CONF_OPENING_OPEN_DELAY, 0))
+            if delay_min <= 0:
+                self.hass.async_create_task(
+                    self._async_handle_opening_triggered(entity_id)
                 )
             else:
-                _on_open_timeout(None)
-        else:
-            @callback
-            def _on_close_timeout(_now) -> None:
-                self._close_timers.pop(entity_id, None)
+                self._opening_timers[entity_id] = async_call_later(
+                    self.hass,
+                    delay_min * 60,
+                    lambda _now, eid=entity_id: self.hass.async_create_task(
+                        self._async_handle_opening_triggered(eid)
+                    ),
+                )
+        elif new_state.state == STATE_OFF:
+            if entity_id in self._opening_timers:
+                self._opening_timers.pop(entity_id)()
+            if entity_id in self._triggered_openings:
                 self._triggered_openings.discard(entity_id)
-                if not self._triggered_openings and self._preset_mode == PRESET_VENTILATION:
-                    restore_preset = self._preset_before_ventilation or PRESET_NONE
-                    self._preset_before_ventilation = None
-                    _LOGGER.debug(
-                        "%s: minden nyílászáró bezárult, visszaállás presetre: %s",
-                        self._attr_name,
-                        restore_preset,
-                    )
-                    self.hass.async_create_task(
-                        self.async_set_preset_mode(restore_preset, _from_opening=True)
-                    )
-                else:
-                    self.async_write_ha_state()
+                if not self._triggered_openings:
+                    close_delay_min = float(cfg.get(CONF_OPENING_CLOSE_DELAY, 0))
+                    if self._close_timer:
+                        self._close_timer()
+                    if close_delay_min <= 0:
+                        self.hass.async_create_task(
+                            self._async_handle_all_openings_closed()
+                        )
+                    else:
+                        self._close_timer = async_call_later(
+                            self.hass,
+                            close_delay_min * 60,
+                            lambda _now: self.hass.async_create_task(
+                                self._async_handle_all_openings_closed()
+                            ),
+                        )
+                self.async_write_ha_state()
 
-            if close_delay.total_seconds() > 0:
-                self._close_timers[entity_id] = async_call_later(
-                    self.hass, close_delay, _on_close_timeout
-                )
+    async def _async_handle_opening_triggered(self, entity_id: str) -> None:
+        self._opening_timers.pop(entity_id, None)
+        st = self.hass.states.get(entity_id)
+        if not st or st.state != STATE_ON:
+            return
+        first = not self._triggered_openings
+        self._triggered_openings.add(entity_id)
+        if first and self._preset_mode != PRESET_VENTILATION:
+            self._preset_before_ventilation = self._preset_mode
+            await self._async_apply_preset(PRESET_VENTILATION, manual=False)
+        else:
+            self.async_write_ha_state()
+
+    async def _async_handle_all_openings_closed(self) -> None:
+        self._close_timer = None
+        if self._triggered_openings:
+            return
+        if (
+            self._preset_mode == PRESET_VENTILATION
+            and self._preset_before_ventilation is not None
+        ):
+            restore = self._preset_before_ventilation
+            self._preset_before_ventilation = None
+            await self._async_apply_preset(restore, manual=False)
+
+    async def _async_apply_preset(self, preset_mode: str, manual: bool) -> None:
+        if preset_mode not in self._enabled_presets:
+            return
+        if manual:
+            self._preset_before_ventilation = None
+        self._preset_mode = preset_mode
+        if preset_mode == PRESET_NONE:
+            self._target_temp_low = self._saved_none_low
+            self._target_temp_high = self._saved_none_high
+        elif preset_mode in self._preset_temps:
+            self._target_temp_low, self._target_temp_high = self._preset_temps[
+                preset_mode
+            ]
+        await self._async_control_hvac(force=True)
+        self.async_write_ha_state()
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        self._hvac_mode = hvac_mode
+        await self._async_control_hvac(force=True)
+        self.async_write_ha_state()
+
+    async def async_set_preset_mode(self, preset_mode: str) -> None:
+        await self._async_apply_preset(preset_mode, manual=True)
+
+    async def async_set_temperature(self, **kwargs: Any) -> None:
+        if ATTR_TEMPERATURE in kwargs:
+            temp = round(float(kwargs[ATTR_TEMPERATURE]), 1)
+            if self._hvac_mode == HVACMode.COOL:
+                self._target_temp_high = temp
+                if self._preset_mode == PRESET_NONE:
+                    self._saved_none_high = temp
             else:
-                _on_close_timeout(None)
+                self._target_temp_low = temp
+                if self._preset_mode == PRESET_NONE:
+                    self._saved_none_low = temp
+        if ATTR_TARGET_TEMP_LOW in kwargs:
+            low = round(float(kwargs[ATTR_TARGET_TEMP_LOW]), 1)
+            self._target_temp_low = low
+            if self._preset_mode == PRESET_NONE:
+                self._saved_none_low = low
+        if ATTR_TARGET_TEMP_HIGH in kwargs:
+            high = round(float(kwargs[ATTR_TARGET_TEMP_HIGH]), 1)
+            self._target_temp_high = high
+            if self._preset_mode == PRESET_NONE:
+                self._saved_none_high = high
 
-    def _can_switch(self, force: bool) -> bool:
-        if force or self._remaining_cycle_lock_seconds() == 0:
+        await self._async_control_hvac(force=True)
+        self.async_write_ha_state()
+
+    async def async_turn_on(self) -> None:
+        await self.async_set_hvac_mode(HVACMode.HEAT_COOL)
+
+    async def async_turn_off(self) -> None:
+        await self.async_set_hvac_mode(HVACMode.OFF)
+
+    def _can_switch(self, force: bool = False) -> bool:
+        if force or self._min_cycle_duration <= 0 or self._last_switch_time is None:
             return True
-        return False
+        elapsed = (dt_util.utcnow() - self._last_switch_time).total_seconds()
+        return elapsed >= self._min_cycle_duration
 
-    async def _async_control_climate(self, force: bool = False) -> None:
-        if self._hvac_mode == HVACMode.OFF or self._cur_temp is None:
+    async def _async_set_switch(self, entity_id: str | None, turn_on: bool) -> None:
+        if not entity_id:
             return
+        if self._is_entity_on(entity_id) == turn_on:
+            return
+        domain = entity_id.split(".")[0]
+        service = SERVICE_TURN_ON if turn_on else SERVICE_TURN_OFF
+        await self.hass.services.async_call(
+            domain, service, {ATTR_ENTITY_ID: entity_id}, blocking=False
+        )
+        self._last_switch_time = dt_util.utcnow()
 
-        heater_on = self.hass.states.is_state(self._heater_entity_id, STATE_ON)
-        cooler_on = self.hass.states.is_state(self._cooler_entity_id, STATE_ON)
+    async def _async_control_hvac(self, force: bool = False) -> None:
+        async with self._control_lock:
+            if self._hvac_mode == HVACMode.OFF:
+                await self._async_set_switch(self._heater, False)
+                await self._async_set_switch(self._cooler, False)
+                return
 
-        if self._hvac_mode in (HVACMode.HEAT, HVACMode.HEAT_COOL):
-            too_cold = self._cur_temp <= self._target_temp_low - self._cold_tolerance
-            warm_enough = self._cur_temp >= self._target_temp_low + self._hot_tolerance
+            if self._current_temp is None:
+                return
 
-            if too_cold and not heater_on and self._can_switch(force):
+            heater_on = self._is_entity_on(self._heater)
+            cooler_on = self._is_entity_on(self._cooler)
+            temp = self._current_temp
+
+            if self._hvac_mode == HVACMode.HEAT:
                 if cooler_on:
-                    await self._async_turn_off(self._cooler_entity_id)
-                await self._async_turn_on(self._heater_entity_id)
-            elif warm_enough and heater_on and self._can_switch(force):
-                await self._async_turn_off(self._heater_entity_id)
+                    await self._async_set_switch(self._cooler, False)
+                if not heater_on and temp <= self._target_temp_low - self._cold_tolerance:
+                    if self._can_switch(force):
+                        await self._async_set_switch(self._heater, True)
+                elif heater_on and temp >= self._target_temp_low + self._hot_tolerance:
+                    if self._can_switch(force):
+                        await self._async_set_switch(self._heater, False)
 
-        if self._hvac_mode == HVACMode.HEAT and cooler_on:
-            await self._async_turn_off(self._cooler_entity_id)
-
-        if self._hvac_mode in (HVACMode.COOL, HVACMode.HEAT_COOL):
-            too_hot = self._cur_temp >= self._target_temp_high + self._hot_tolerance
-            cool_enough = self._cur_temp <= self._target_temp_high - self._cold_tolerance
-
-            if too_hot and not cooler_on and self._can_switch(force):
+            elif self._hvac_mode == HVACMode.COOL:
                 if heater_on:
-                    await self._async_turn_off(self._heater_entity_id)
-                await self._async_turn_on(self._cooler_entity_id)
-            elif cool_enough and cooler_on and self._can_switch(force):
-                await self._async_turn_off(self._cooler_entity_id)
+                    await self._async_set_switch(self._heater, False)
+                if not cooler_on and temp >= self._target_temp_high + self._hot_tolerance:
+                    if self._can_switch(force):
+                        await self._async_set_switch(self._cooler, True)
+                elif cooler_on and temp <= self._target_temp_high - self._cold_tolerance:
+                    if self._can_switch(force):
+                        await self._async_set_switch(self._cooler, False)
 
-        if self._hvac_mode == HVACMode.COOL and heater_on:
-            await self._async_turn_off(self._heater_entity_id)
+            elif self._hvac_mode == HVACMode.HEAT_COOL:
+                want_heat = temp <= self._target_temp_low - self._cold_tolerance
+                stop_heat = temp >= self._target_temp_low + self._hot_tolerance
+                want_cool = temp >= self._target_temp_high + self._hot_tolerance
+                stop_cool = temp <= self._target_temp_high - self._cold_tolerance
 
-    async def _async_turn_on(self, entity_id: str) -> None:
-        if self.hass.states.is_state(entity_id, STATE_ON):
-            return
-        self._last_switch_time = dt_util.utcnow()
-        await self.hass.services.async_call(
-            "homeassistant", SERVICE_TURN_ON, {ATTR_ENTITY_ID: entity_id}, context=self._context
-        )
-
-    async def _async_turn_off(self, entity_id: str) -> None:
-        if self.hass.states.is_state(entity_id, STATE_OFF):
-            return
-        self._last_switch_time = dt_util.utcnow()
-        await self.hass.services.async_call(
-            "homeassistant", SERVICE_TURN_OFF, {ATTR_ENTITY_ID: entity_id}, context=self._context
-        )
+                if want_heat and not heater_on and self._can_switch(force):
+                    await self._async_set_switch(self._cooler, False)
+                    await self._async_set_switch(self._heater, True)
+                elif want_cool and not cooler_on and self._can_switch(force):
+                    await self._async_set_switch(self._heater, False)
+                    await self._async_set_switch(self._cooler, True)
+                else:
+                    if heater_on and stop_heat and self._can_switch(force):
+                        await self._async_set_switch(self._heater, False)
+                    if cooler_on and stop_cool and self._can_switch(force):
+                        await self._async_set_switch(self._cooler, False)
