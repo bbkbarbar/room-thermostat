@@ -1,11 +1,11 @@
 {
   "domain": "room_thermostat",
   "name": "Room Thermostat",
+  "version": "1.4.0",
   "config_flow": true,
   "documentation": "https://github.com/bbkbarbar/room-thermostat",
   "issue_tracker": "https://github.com/bbkbarbar/room-thermostat/issues",
   "requirements": [],
   "codeowners": ["@bbkbarbar"],
-  "iot_class": "local_push",
-  "version": "1.3.0"
+  "iot_class": "local_push"
 }

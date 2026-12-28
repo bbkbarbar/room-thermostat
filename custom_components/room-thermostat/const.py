@@ -10,6 +10,7 @@ CONF_COLD_TOLERANCE = "cold_tolerance"
 CONF_HOT_TOLERANCE = "hot_tolerance"
 CONF_MIN_CYCLE_DURATION = "min_cycle_duration"
 
+CONF_ENABLED_PRESETS = "enabled_presets"
 CONF_PRESET_TEMPS = "preset_temps"
 CONF_OPENINGS = "openings"
 CONF_OPENING_ENTITY = "entity_id"

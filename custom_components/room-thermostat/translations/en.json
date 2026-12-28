@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Room Thermostat – Basic settings",
-        "description": "Select the room temperature sensor, heating/cooling switches, and control parameters.",
+        "description": "Select the room temperature sensor, heating/cooling switches, control parameters, and enabled presets for this room.",
         "data": {
           "name": "Thermostat name",
           "target_sensor": "Room temperature sensor",
@@ -14,7 +14,8 @@
           "max_temp": "Maximum temperature (°C)",
           "cold_tolerance": "Cold tolerance (°C)",
           "hot_tolerance": "Hot tolerance (°C)",
-          "min_cycle_duration": "Minimum cycle duration (s)"
+          "min_cycle_duration": "Minimum cycle duration (s)",
+          "enabled_presets": "Enabled presets"
         },
         "data_description": {
           "name": "Display name of the thermostat in Home Assistant (e.g., Living Room).",
@@ -26,12 +27,13 @@
           "max_temp": "Highest selectable target temperature on the thermostat card.",
           "cold_tolerance": "Offset below target to turn heating ON (and cooling OFF). Step: 0.1 °C.",
           "hot_tolerance": "Offset above target to turn heating OFF (and cooling ON). Step: 0.1 °C.",
-          "min_cycle_duration": "Minimum seconds between switching actions (compressor protection)."
+          "min_cycle_duration": "Minimum seconds between switching actions (compressor protection).",
+          "enabled_presets": "The 'Normal' preset is always active. Only selected presets will appear on the card and in the setup wizard."
         }
       },
       "presets": {
         "title": "Preset temperatures",
-        "description": "Set fixed heating (low) and cooling (high) targets for each preset. The 'Normal' preset remembers your last adjusted values.",
+        "description": "Set fixed heating (low) and cooling (high) targets for each enabled preset. The 'Normal' preset remembers your last adjusted values.",
         "data": {
           "eco_low": "Eco – heat target (°C)",
           "eco_high": "Eco – cool target (°C)",
@@ -97,7 +99,7 @@
     "step": {
       "init": {
         "title": "Thermostat settings",
-        "description": "Modify room sensors, switches, and tolerances.",
+        "description": "Modify room sensors, switches, tolerances, and enabled presets.",
         "data": {
           "name": "Thermostat name",
           "target_sensor": "Room temperature sensor",
@@ -108,7 +110,8 @@
           "max_temp": "Maximum temperature (°C)",
           "cold_tolerance": "Cold tolerance (°C)",
           "hot_tolerance": "Hot tolerance (°C)",
-          "min_cycle_duration": "Minimum cycle duration (s)"
+          "min_cycle_duration": "Minimum cycle duration (s)",
+          "enabled_presets": "Enabled presets"
         },
         "data_description": {
           "name": "Display name of the thermostat in Home Assistant.",
@@ -120,12 +123,13 @@
           "max_temp": "Highest selectable target temperature on the thermostat card.",
           "cold_tolerance": "Offset below target to turn heating ON (and cooling OFF). Step: 0.1 °C.",
           "hot_tolerance": "Offset above target to turn heating OFF (and cooling ON). Step: 0.1 °C.",
-          "min_cycle_duration": "Minimum seconds between switching actions (compressor protection)."
+          "min_cycle_duration": "Minimum seconds between switching actions (compressor protection).",
+          "enabled_presets": "The 'Normal' preset is always active. Only selected presets will appear on the card and in the setup wizard."
         }
       },
       "presets": {
         "title": "Preset temperatures",
-        "description": "Set fixed heating (low) and cooling (high) targets for each preset.",
+        "description": "Set fixed heating (low) and cooling (high) targets for each enabled preset.",
         "data": {
           "eco_low": "Eco – heat target (°C)",
           "eco_high": "Eco – cool target (°C)",

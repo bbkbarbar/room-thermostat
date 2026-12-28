@@ -34,10 +34,11 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    ALL_PRESETS,
+    CONFIGURABLE_PRESETS,
     CONF_CLOSE_DELAY,
     CONF_COLD_TOLERANCE,
     CONF_COOLER,
+    CONF_ENABLED_PRESETS,
     CONF_HEATER,
     CONF_HOT_TOLERANCE,
     CONF_HUMIDITY_SENSOR,
@@ -101,7 +102,6 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         HVACMode.COOL,
         HVACMode.HEAT_COOL,
     ]
-    _attr_preset_modes = ALL_PRESETS
     _attr_translation_key = "room_thermostat"
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_precision = 0.1
@@ -119,11 +119,21 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self._cold_tolerance = float(cfg[CONF_COLD_TOLERANCE])
         self._hot_tolerance = float(cfg[CONF_HOT_TOLERANCE])
         self._min_cycle_duration = timedelta(seconds=int(cfg[CONF_MIN_CYCLE_DURATION]))
+
+        self._enabled_presets: list[str] = [
+            p
+            for p in CONFIGURABLE_PRESETS
+            if p in cfg.get(CONF_ENABLED_PRESETS, CONFIGURABLE_PRESETS)
+        ]
+        self._attr_preset_modes = [PRESET_NONE, *self._enabled_presets]
         self._preset_temps: dict[str, dict[str, float]] = cfg.get(CONF_PRESET_TEMPS, {})
         self._openings: list[dict[str, Any]] = cfg.get(CONF_OPENINGS, [])
 
-        # Éjszakai ütemezés
-        self._night_schedule_enabled: bool = bool(cfg.get(CONF_NIGHT_SCHEDULE_ENABLED, False))
+        # Éjszakai ütemezés (csak ha a night preset engedélyezve van)
+        self._night_schedule_enabled: bool = (
+            bool(cfg.get(CONF_NIGHT_SCHEDULE_ENABLED, False))
+            and PRESET_NIGHT in self._enabled_presets
+        )
         self._weekend_sensor: str | None = cfg.get(CONF_WEEKEND_SENSOR)
         self._next_day_weekend_sensor: str | None = cfg.get(CONF_NEXT_DAY_WEEKEND_SENSOR)
         self._night_start_workday: time = _parse_time_str(
@@ -158,11 +168,9 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
 
     @property
     def supported_features(self) -> ClimateEntityFeature:
-        base = (
-            ClimateEntityFeature.PRESET_MODE
-            | ClimateEntityFeature.TURN_ON
-            | ClimateEntityFeature.TURN_OFF
-        )
+        base = ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
+        if len(self._attr_preset_modes) > 1:
+            base |= ClimateEntityFeature.PRESET_MODE
         if self._hvac_mode == HVACMode.HEAT_COOL:
             return base | ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
         return base | ClimateEntityFeature.TARGET_TEMPERATURE
@@ -240,6 +248,7 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
+            "enabled_presets": self._attr_preset_modes,
             "saved_none_low": self._saved_none_low,
             "saved_none_high": self._saved_none_high,
             "preset_before_ventilation": self._preset_before_ventilation,
@@ -271,6 +280,9 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 self._preset_before_ventilation = prev_p
             if (pm := attrs.get("preset_mode")) in self._attr_preset_modes:
                 self._preset_mode = pm
+            else:
+                self._preset_mode = PRESET_NONE
+
             if self._preset_mode == PRESET_NONE:
                 self._target_temp_low = self._saved_none_low
                 self._target_temp_high = self._saved_none_high
@@ -296,7 +308,9 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 self._async_switch_changed,
             )
         )
-        if opening_ids := [o[CONF_OPENING_ENTITY] for o in self._openings]:
+        if PRESET_VENTILATION in self._enabled_presets and (
+            opening_ids := [o[CONF_OPENING_ENTITY] for o in self._openings]
+        ):
             self.async_on_remove(
                 async_track_state_change_event(
                     self.hass, opening_ids, self._async_opening_changed
@@ -444,6 +458,9 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
     async def async_set_preset_mode(
         self, preset_mode: str, *, _from_opening: bool = False
     ) -> None:
+        if preset_mode not in self._attr_preset_modes:
+            return
+
         if not _from_opening and preset_mode != PRESET_VENTILATION:
             self._preset_before_ventilation = None
 

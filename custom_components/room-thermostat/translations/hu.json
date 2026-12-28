@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Szoba termosztát – Alapbeállítások",
-        "description": "Add meg a szoba hőmérőjét, a fűtés/hűtés vezérlő kapcsolóit és a szabályozási paramétereket.",
+        "description": "Add meg a szoba hőmérőjét, a fűtés/hűtés vezérlő kapcsolóit, a szabályozási paramétereket és az ebben a szobában használni kívánt preseteket.",
         "data": {
           "name": "Termosztát neve",
           "target_sensor": "Szoba hőmérséklet-szenzora",
@@ -14,7 +14,8 @@
           "max_temp": "Maximum hőmérséklet (°C)",
           "cold_tolerance": "Hideg tolerancia (°C)",
           "hot_tolerance": "Meleg tolerancia (°C)",
-          "min_cycle_duration": "Minimális ciklusidő (mp)"
+          "min_cycle_duration": "Minimális ciklusidő (mp)",
+          "enabled_presets": "Engedélyezett presetek"
         },
         "data_description": {
           "name": "A termosztát megjelenített neve a Home Assistantban (pl. Nappali).",
@@ -26,12 +27,13 @@
           "max_temp": "A termosztát kártyán beállítható legmagasabb célhőfok.",
           "cold_tolerance": "Ennyivel a célhőfok alatt kapcsol be a fűtés (és kapcsol ki a hűtés). Lépésköz: 0.1 °C.",
           "hot_tolerance": "Ennyivel a célhőfok felett kapcsol ki a fűtés (és kapcsol be a hűtés). Lépésköz: 0.1 °C.",
-          "min_cycle_duration": "Ennyi másodpercnek kell eltelnie két kapcsolás között (kompresszorvédelem)."
+          "min_cycle_duration": "Ennyi másodpercnek kell eltelnie két kapcsolás között (kompresszorvédelem).",
+          "enabled_presets": "A 'Normál' preset mindig aktív. A többi közül csak azok jelennek meg a kártyán és a varázslóban, amelyeket itt bejelölsz."
         }
       },
       "presets": {
         "title": "Preset hőmérsékletek",
-        "description": "Állítsd be az előre definiált módok fix fűtési (alsó) és hűtési (felső) célhőfokait. A 'Normál' preset mindig az utoljára beállított értékeket jegyzi meg.",
+        "description": "Állítsd be az engedélyezett presetek fix fűtési (alsó) és hűtési (felső) célhőfokait. A 'Normál' preset mindig az utoljára beállított értékeket jegyzi meg.",
         "data": {
           "eco_low": "Eco – fűtési cél (°C)",
           "eco_high": "Eco – hűtési cél (°C)",
@@ -97,7 +99,7 @@
     "step": {
       "init": {
         "title": "Termosztát beállításai",
-        "description": "A szoba hőmérőjének, kapcsolóinak és toleranciáinak módosítása.",
+        "description": "A szoba hőmérőjének, kapcsolóinak, toleranciáinak és engedélyezett presetjeinek módosítása.",
         "data": {
           "name": "Termosztát neve",
           "target_sensor": "Szoba hőmérséklet-szenzora",
@@ -108,7 +110,8 @@
           "max_temp": "Maximum hőmérséklet (°C)",
           "cold_tolerance": "Hideg tolerancia (°C)",
           "hot_tolerance": "Meleg tolerancia (°C)",
-          "min_cycle_duration": "Minimális ciklusidő (mp)"
+          "min_cycle_duration": "Minimális ciklusidő (mp)",
+          "enabled_presets": "Engedélyezett presetek"
         },
         "data_description": {
           "name": "A termosztát megjelenített neve a Home Assistantban.",
@@ -120,12 +123,13 @@
           "max_temp": "A termosztát kártyán beállítható legmagasabb célhőfok.",
           "cold_tolerance": "Ennyivel a célhőfok alatt kapcsol be a fűtés (és kapcsol ki a hűtés). Lépésköz: 0.1 °C.",
           "hot_tolerance": "Ennyivel a célhőfok felett kapcsol ki a fűtés (és kapcsol be a hűtés). Lépésköz: 0.1 °C.",
-          "min_cycle_duration": "Ennyi másodpercnek kell eltelnie két kapcsolás között (kompresszorvédelem)."
+          "min_cycle_duration": "Ennyi másodpercnek kell eltelnie két kapcsolás között (kompresszorvédelem).",
+          "enabled_presets": "A 'Normál' preset mindig aktív. A többi közül csak azok jelennek meg a kártyán és a varázslóban, amelyeket itt bejelölsz."
         }
       },
       "presets": {
         "title": "Preset hőmérsékletek",
-        "description": "Állítsd be az előre definiált módok fix fűtési (alsó) és hűtési (felső) célhőfokait.",
+        "description": "Állítsd be az engedélyezett presetek fix fűtési (alsó) és hűtési (felső) célhőfokait.",
         "data": {
           "eco_low": "Eco – fűtési cél (°C)",
           "eco_high": "Eco – hűtési cél (°C)",
