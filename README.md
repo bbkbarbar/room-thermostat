@@ -162,6 +162,7 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 * **Újdonság:** A kártya követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással), és `card_mod` nélkül, beépítetten színezi a hátteret és a keretet: fűtésnél narancs, hűtésnél kék tónusú (minden szín felülírható YAML-ből).
 * **Újdonság:** Dinamikus preset sor – automatikusan csak az adott termosztát `enabled_presets` listájában szereplő gombokat jeleníti meg.
 * **Fejlesztés:** `README.md` kiegészítve a kártya YAML példáival (alap és egyedi színezés) és paramétertáblázatával.
+* **v1.5.1** Card lag fixed
 
 ### `v1.4.0`
 * **Újdonság:** Szobánként választható, opcionális presetek (`enabled_presets`) a Config Flow és Options Flow alapbeállításai között:
