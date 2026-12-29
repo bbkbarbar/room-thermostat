@@ -270,6 +270,8 @@ class RoomThermostatCard extends HTMLElement {
         ? "#ff9800"
         : hvacAction === "cooling" || hvacMode === "cool"
         ? "#2196f3"
+        : hvacMode === "heat_cool"
+        ? "#6fa882"
         : "var(--primary-text-color, #ffffff)");
 
     const lineOpacity = Number(this._config.graph_opacity ?? 0.35);
