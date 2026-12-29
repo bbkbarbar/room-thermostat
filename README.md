@@ -73,7 +73,7 @@ Minden beállítás utólag bármikor módosítható az integráció kártyájá
 
 | Aktív fűtés | Aktív szellőztetés | Auto (`heat_cool`) |
 | :---: | :---: | :---: |
-| ![Aktív fűtés mód](images/card_heating.png) | ![Aktív szellőztetés mód](images/card_ventilation.png) | ![Auto mód](images/card_auto.png) |
+| ![Aktív fűtés mód](images/card_heating.png) | ![Aktív szellőztetés mód](images/card_ventilation_2.png) | ![Auto mód](images/card_auto.png) |
 
 ### Alap példa (extra szenzorokkal, alapértelmezett színekkel)
 ```yaml
