@@ -13,6 +13,7 @@ from homeassistant.helpers import selector
 from .const import (
     ALL_OPTIONAL_HVAC_MODES,
     ALL_OPTIONAL_PRESETS,
+    CONF_ABSOLUTE_HUMIDITY_SENSOR,
     CONF_AWAY_COOL_TEMP,
     CONF_AWAY_HEAT_TEMP,
     CONF_BOOST_COOL_TEMP,
@@ -114,6 +115,10 @@ def _build_base_schema(defaults: dict[str, Any]) -> vol.Schema:
         vol.Optional(
             CONF_HUMIDITY_SENSOR,
             description={"suggested_value": defaults.get(CONF_HUMIDITY_SENSOR)},
+        ): _optional_entity_selector(["sensor"]),
+        vol.Optional(
+            CONF_ABSOLUTE_HUMIDITY_SENSOR,
+            description={"suggested_value": defaults.get(CONF_ABSOLUTE_HUMIDITY_SENSOR)},
         ): _optional_entity_selector(["sensor"]),
         vol.Optional(
             CONF_HEATER,
@@ -415,7 +420,12 @@ class RoomThermostatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 cleaned = _clean_optional_keys(
                     user_input,
-                    [CONF_HUMIDITY_SENSOR, CONF_HEATER, CONF_COOLER],
+                    [
+                        CONF_HUMIDITY_SENSOR,
+                        CONF_ABSOLUTE_HUMIDITY_SENSOR,
+                        CONF_HEATER,
+                        CONF_COOLER,
+                    ],
                 )
                 self._data.update(cleaned)
                 enabled = self._data.get(CONF_ENABLED_PRESETS, [])
@@ -509,7 +519,12 @@ class RoomThermostatOptionsFlow(config_entries.OptionsFlow):
             else:
                 cleaned = _clean_optional_keys(
                     user_input,
-                    [CONF_HUMIDITY_SENSOR, CONF_HEATER, CONF_COOLER],
+                    [
+                        CONF_HUMIDITY_SENSOR,
+                        CONF_ABSOLUTE_HUMIDITY_SENSOR,
+                        CONF_HEATER,
+                        CONF_COOLER,
+                    ],
                 )
                 self._data.update(cleaned)
                 enabled = self._data.get(CONF_ENABLED_PRESETS, [])

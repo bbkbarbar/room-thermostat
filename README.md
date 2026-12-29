@@ -220,6 +220,10 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.8.3`
+* **Javítás:** A config flow javítása az abszolút páratartalom -szenzor mentén.
+* **Javítás:** Nyelvi fájl javítások
+
 ### `v1.8.2`
 * **Újdonság:** Opcionális abszolút páratartalom-szenzor (`absolute_humidity_sensor`) támogatása a `climate.py` entitásban (`extra_state_attributes`, állapotkövetés és értékfrissítés).
 * **Újdonság:** A relatív páratartalomtól függetlenül engedélyezhető abszolút páratartalom-grafikon (`show_graph_absolute_humidity`) saját, testreszabható színnel (`graph_absolute_humidity_color`, alapértelmezett `#fdd835`), színválasztóval és HEX-mezővel a vizuális kártyaszerkesztőben.

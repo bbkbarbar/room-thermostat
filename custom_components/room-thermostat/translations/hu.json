@@ -11,6 +11,7 @@
           "name": "Termosztát neve",
           "target_sensor": "Szoba hőmérséklet-szenzora",
           "humidity_sensor": "Szoba páratartalom-szenzora (opcionális)",
+          "absolute_humidity_sensor": "Szoba abszolút páratartalom-szenzora (opcionális)",
           "heater": "Fűtés kapcsoló entitás",
           "cooler": "Hűtés kapcsoló entitás",
           "min_temp": "Minimum hőmérséklet (°C)",
@@ -25,6 +26,7 @@
           "name": "A termosztát megjelenített neve a Home Assistantban (pl. Nappali).",
           "target_sensor": "Az a 'sensor' (temperature), amelyik a helyiség aktuális hőmérsékletét méri.",
           "humidity_sensor": "Opcionális 'sensor' (humidity), amely a termosztát kártyán jelenik meg.",
+          "absolute_humidity_sensor": "Opcionális abszolút páratartalom 'sensor' (pl. g/m³), amely a kártya grafikonján is megjeleníthető.",
           "heater": "A 'switch' vagy 'input_boolean' entitás, amit fűtés kérésekor ON, leállításkor OFF állapotba kapcsol.",
           "cooler": "A 'switch' vagy 'input_boolean' entitás, amit hűtés kérésekor ON, leállításkor OFF állapotba kapcsol.",
           "min_temp": "A termosztát kártyán beállítható legalacsonyabb célhőfok.",
@@ -116,6 +118,7 @@
           "name": "Termosztát neve",
           "target_sensor": "Szoba hőmérséklet-szenzora",
           "humidity_sensor": "Szoba páratartalom-szenzora (opcionális)",
+          "absolute_humidity_sensor": "Szoba abszolút páratartalom-szenzora (opcionális)",
           "heater": "Fűtés kapcsoló entitás",
           "cooler": "Hűtés kapcsoló entitás",
           "min_temp": "Minimum hőmérséklet (°C)",
@@ -130,6 +133,7 @@
           "name": "A termosztát megjelenített neve a Home Assistantban.",
           "target_sensor": "Az a 'sensor' (temperature), amelyik a helyiség aktuális hőmérsékletét méri.",
           "humidity_sensor": "Opcionális 'sensor' (humidity), amely a termosztát kártyán jelenik meg.",
+          "absolute_humidity_sensor": "Opcionális abszolút páratartalom 'sensor' (pl. g/m³), amely a kártya grafikonján is megjeleníthető.",
           "heater": "A 'switch' vagy 'input_boolean' entitás, amit fűtés kérésekor ON, leállításkor OFF állapotba kapcsol.",
           "cooler": "A 'switch' vagy 'input_boolean' entitás, amit hűtés kérésekor ON, leállításkor OFF állapotba kapcsol.",
           "min_temp": "A termosztát kártyán beállítható legalacsonyabb célhőfok.",
@@ -230,7 +234,7 @@
               "away": "Távol",
               "ventilation": "Szellőztetés",
               "night": "Éjszaka",
-              "boost": "Felfűt"
+              "boost": "Felfűtés"
             }
           }
         }

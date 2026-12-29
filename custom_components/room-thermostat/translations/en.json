@@ -1,16 +1,17 @@
 {
   "config": {
     "error": {
-      "min_one_hvac_mode": "At least one additional HVAC mode must be selected alongside 'off' (minimum 2 modes in total)."
+      "min_one_hvac_mode": "At least one additional HVAC mode must be selected alongside 'off' (minimum 2 in total)."
     },
     "step": {
       "user": {
         "title": "Room Thermostat – Basic Settings",
-        "description": "Configure the room temperature sensor, heating/cooling switches, control parameters, allowed HVAC modes, and presets for this room.",
+        "description": "Enter the room temperature sensor, heating/cooling control switches, control parameters, modes, and presets to use in this room.",
         "data": {
           "name": "Thermostat name",
           "target_sensor": "Room temperature sensor",
           "humidity_sensor": "Room humidity sensor (optional)",
+          "absolute_humidity_sensor": "Room absolute humidity sensor (optional)",
           "heater": "Heater switch entity",
           "cooler": "Cooler switch entity",
           "min_temp": "Minimum temperature (°C)",
@@ -24,21 +25,22 @@
         "data_description": {
           "name": "The display name of the thermostat in Home Assistant (e.g. Living Room).",
           "target_sensor": "The 'sensor' (temperature) entity measuring the current room temperature.",
-          "humidity_sensor": "Optional 'sensor' (humidity) entity displayed on the thermostat card.",
-          "heater": "The 'switch' or 'input_boolean' entity turned ON when heating is required and OFF when idle.",
-          "cooler": "The 'switch' or 'input_boolean' entity turned ON when cooling is required and OFF when idle.",
+          "humidity_sensor": "Optional 'sensor' (humidity) displayed on the thermostat card.",
+          "absolute_humidity_sensor": "Optional absolute humidity 'sensor' (e.g. g/m³), which can also be displayed on the card graph.",
+          "heater": "The 'switch' or 'input_boolean' entity turned ON when heating is requested and OFF when stopped.",
+          "cooler": "The 'switch' or 'input_boolean' entity turned ON when cooling is requested and OFF when stopped.",
           "min_temp": "Lowest target temperature configurable on the thermostat card.",
           "max_temp": "Highest target temperature configurable on the thermostat card.",
-          "cold_tolerance": "Turns heating ON (and cooling OFF) this many degrees below target. Step: 0.1 °C.",
-          "hot_tolerance": "Turns heating OFF (and cooling ON) this many degrees above target. Step: 0.1 °C.",
-          "min_cycle_duration": "Minimum seconds between consecutive switch toggles (compressor protection).",
-          "enabled_hvac_modes": "'Off' is always enabled. Select at least one additional mode (heat, cool, or heat_cool).",
-          "enabled_presets": "'Normal' is always enabled. Only the presets checked here will appear on the card and in the setup wizard."
+          "cold_tolerance": "Heating turns ON (and cooling turns OFF) this far below the target. Step: 0.1 °C.",
+          "hot_tolerance": "Heating turns OFF (and cooling turns ON) this far above the target. Step: 0.1 °C.",
+          "min_cycle_duration": "Minimum seconds between two switches (compressor protection).",
+          "enabled_hvac_modes": "'Off' mode is always active. At least one other mode must be selected.",
+          "enabled_presets": "'Normal' preset is always active. Only those checked here will appear on the card and in the wizard."
         }
       },
       "presets": {
         "title": "Preset Temperatures",
-        "description": "Set the fixed target temperatures for the enabled presets. Only the targets required by the selected HVAC modes are shown. 'Normal' always remembers the last manually set values.",
+        "description": "Set the fixed target temperatures for the enabled presets. Only values needed for the selected modes are shown. The 'Normal' preset always remembers the last set values.",
         "data": {
           "eco_heat_temp": "Eco – heating target (°C)",
           "eco_cool_temp": "Eco – cooling target (°C)",
@@ -52,64 +54,71 @@
           "boost_cool_temp": "Boost – cooling target (°C)"
         },
         "data_description": {
-          "eco_heat_temp": "Heating target in Eco mode (used in both Auto and Heat modes).",
-          "eco_cool_temp": "Cooling target in Eco mode (used in both Auto and Cool modes).",
-          "away_heat_temp": "Heating target in Away mode.",
-          "away_cool_temp": "Cooling target in Away mode.",
-          "ventilation_heat_temp": "Heating target in Ventilation mode (e.g. a low value to avoid heating with open windows).",
-          "ventilation_cool_temp": "Cooling target in Ventilation mode (e.g. a high value to avoid cooling with open windows).",
-          "night_heat_temp": "Heating target in Night mode.",
-          "night_cool_temp": "Cooling target in Night mode.",
-          "boost_heat_temp": "Heating target in Boost mode (for rapid preheating).",
-          "boost_cool_temp": "Cooling target in Boost mode (for intensive cooling)."
+          "eco_heat_temp": "Heating threshold in Eco mode (used in both Auto and Heat modes).",
+          "eco_cool_temp": "Cooling threshold in Eco mode (used in both Auto and Cool modes).",
+          "away_heat_temp": "Heating threshold in Away mode.",
+          "away_cool_temp": "Cooling threshold in Away mode.",
+          "ventilation_heat_temp": "Heating threshold in Ventilation mode (e.g. a low value so it does not heat with open windows).",
+          "ventilation_cool_temp": "Cooling threshold in Ventilation mode (e.g. a high value so it does not cool with open windows).",
+          "night_heat_temp": "Heating threshold in Night mode.",
+          "night_cool_temp": "Cooling threshold in Night mode.",
+          "boost_heat_temp": "Heating threshold in Boost mode (for fast preheating).",
+          "boost_cool_temp": "Cooling threshold in Boost mode (for intensive cooling)."
         }
       },
       "schedule": {
         "title": "Night Mode Schedule",
-        "description": "Optional automatic switching to Night mode and restoring to Normal mode. Separate times can be configured for workdays and weekends/holidays.",
+        "description": "Optional automatic switch to Night mode and restore to Normal mode. Separate times can be set for workdays and weekends/days off for both evening start and morning restore.",
         "data": {
           "night_schedule_enabled": "Enable automatic night schedule",
           "weekend_sensor": "Weekend mode sensor – TODAY (optional)",
           "next_day_weekend_sensor": "Weekend mode sensor – TOMORROW (optional)",
           "night_start_time_workday": "Night mode start (evening before workday)",
-          "night_start_time_weekend": "Night mode start (evening before weekend / holiday)",
-          "night_end_time_workday": "Restore to Normal (workday)",
-          "night_end_time_weekend": "Restore to Normal (weekend / holiday)"
+          "night_start_time_weekend": "Night mode start (evening before weekend / day off)",
+          "night_end_time_workday": "Restore to Normal mode (workday)",
+          "night_end_time_weekend": "Restore to Normal mode (weekend / day off)"
         },
         "data_description": {
           "night_schedule_enabled": "When enabled, the thermostat automatically switches between Normal and Night presets at the configured times.",
-          "weekend_sensor": "A 'binary_sensor' that is ON when TODAY is a weekend/holiday. If omitted, Saturday–Sunday is used.",
-          "next_day_weekend_sensor": "A 'binary_sensor' that is ON when TOMORROW is a weekend/holiday. If omitted, tomorrow's day of week is used.",
-          "night_start_time_workday": "Switches from Normal to Night at this time if tomorrow is a workday.",
-          "night_start_time_weekend": "Switches from Normal to Night at this time if tomorrow is a weekend/holiday.",
-          "night_end_time_workday": "Restores from Night to Normal at this time if today is a workday.",
-          "night_end_time_weekend": "Restores from Night to Normal at this time if today is a weekend/holiday."
+          "weekend_sensor": "A 'binary_sensor' that is ON when TODAY is a weekend/holiday/day off. If empty, Saturday–Sunday is used.",
+          "next_day_weekend_sensor": "A 'binary_sensor' that is ON when TOMORROW will be a weekend/holiday/day off. If empty, it checks whether tomorrow is Saturday/Sunday.",
+          "night_start_time_workday": "Switches from Normal to Night mode at this time if tomorrow is a workday.",
+          "night_start_time_weekend": "Switches from Normal to Night mode at this time if tomorrow is a weekend/day off. (Set to the same time if you do not want a separate time.)",
+          "night_end_time_workday": "Restores from Night to Normal mode at this time if today is a workday.",
+          "night_end_time_weekend": "Restores from Night to Normal mode at this time if today is a weekend/day off."
         }
       },
       "openings": {
-        "title": "Window & Door Sensors",
-        "description": "Add one or more window/door sensors with individual open and close delays.",
+        "title": "Add Opening",
+        "description": "Select the room's window or door sensor. If there is none, leave the field empty and press Submit.",
         "data": {
-          "openings": "Openings"
+          "entity_id": "Window / door sensor",
+          "open_delay_minutes": "Open delay (minutes)",
+          "close_delay_minutes": "Close delay (minutes)",
+          "add_another": "Add another opening"
         },
         "data_description": {
-          "openings": "List of 'binary_sensor' entities (ON = open, OFF = closed) that trigger Ventilation mode after the configured delay."
+          "entity_id": "The 'binary_sensor' entity (e.g. contact sensor). ON = open, OFF = closed.",
+          "open_delay_minutes": "How many minutes of continuous opening before the thermostat switches to 'Ventilation' mode.",
+          "close_delay_minutes": "How many minutes after the sensor closes before switching back to the pre-ventilation mode.",
+          "add_another": "Enable this if you want to add another window/door to this room after saving."
         }
       }
     }
   },
   "options": {
     "error": {
-      "min_one_hvac_mode": "At least one additional HVAC mode must be selected alongside 'off' (minimum 2 modes in total)."
+      "min_one_hvac_mode": "At least one additional HVAC mode must be selected alongside 'off' (minimum 2 in total)."
     },
     "step": {
       "init": {
         "title": "Thermostat Settings",
-        "description": "Modify the room temperature sensor, switches, tolerances, enabled HVAC modes, and presets.",
+        "description": "Modify the room's thermometer, switches, tolerances, modes, and enabled presets.",
         "data": {
           "name": "Thermostat name",
           "target_sensor": "Room temperature sensor",
           "humidity_sensor": "Room humidity sensor (optional)",
+          "absolute_humidity_sensor": "Room absolute humidity sensor (optional)",
           "heater": "Heater switch entity",
           "cooler": "Cooler switch entity",
           "min_temp": "Minimum temperature (°C)",
@@ -123,21 +132,22 @@
         "data_description": {
           "name": "The display name of the thermostat in Home Assistant.",
           "target_sensor": "The 'sensor' (temperature) entity measuring the current room temperature.",
-          "humidity_sensor": "Optional 'sensor' (humidity) entity displayed on the thermostat card.",
-          "heater": "The 'switch' or 'input_boolean' entity turned ON when heating is required and OFF when idle.",
-          "cooler": "The 'switch' or 'input_boolean' entity turned ON when cooling is required and OFF when idle.",
+          "humidity_sensor": "Optional 'sensor' (humidity) displayed on the thermostat card.",
+          "absolute_humidity_sensor": "Optional absolute humidity 'sensor' (e.g. g/m³), which can also be displayed on the card graph.",
+          "heater": "The 'switch' or 'input_boolean' entity turned ON when heating is requested and OFF when stopped.",
+          "cooler": "The 'switch' or 'input_boolean' entity turned ON when cooling is requested and OFF when stopped.",
           "min_temp": "Lowest target temperature configurable on the thermostat card.",
           "max_temp": "Highest target temperature configurable on the thermostat card.",
-          "cold_tolerance": "Turns heating ON (and cooling OFF) this many degrees below target. Step: 0.1 °C.",
-          "hot_tolerance": "Turns heating OFF (and cooling ON) this many degrees above target. Step: 0.1 °C.",
-          "min_cycle_duration": "Minimum seconds between consecutive switch toggles (compressor protection).",
-          "enabled_hvac_modes": "'Off' is always enabled. Select at least one additional mode (heat, cool, or heat_cool).",
-          "enabled_presets": "'Normal' is always enabled. Only the presets checked here will appear on the card and in the setup wizard."
+          "cold_tolerance": "Heating turns ON (and cooling turns OFF) this far below the target. Step: 0.1 °C.",
+          "hot_tolerance": "Heating turns OFF (and cooling turns ON) this far above the target. Step: 0.1 °C.",
+          "min_cycle_duration": "Minimum seconds between two switches (compressor protection).",
+          "enabled_hvac_modes": "'Off' mode is always active. At least one other mode must be selected.",
+          "enabled_presets": "'Normal' preset is always active. Only those checked here will appear on the card and in the wizard."
         }
       },
       "presets": {
         "title": "Preset Temperatures",
-        "description": "Set the fixed target temperatures for the enabled presets. Only the targets required by the selected HVAC modes are shown.",
+        "description": "Set the fixed target temperatures for the enabled presets. Only values needed for the selected modes are shown.",
         "data": {
           "eco_heat_temp": "Eco – heating target (°C)",
           "eco_cool_temp": "Eco – cooling target (°C)",
@@ -151,48 +161,64 @@
           "boost_cool_temp": "Boost – cooling target (°C)"
         },
         "data_description": {
-          "eco_heat_temp": "Heating target in Eco mode.",
-          "eco_cool_temp": "Cooling target in Eco mode.",
-          "away_heat_temp": "Heating target in Away mode.",
-          "away_cool_temp": "Cooling target in Away mode.",
-          "ventilation_heat_temp": "Heating target in Ventilation mode.",
-          "ventilation_cool_temp": "Cooling target in Ventilation mode.",
-          "night_heat_temp": "Heating target in Night mode.",
-          "night_cool_temp": "Cooling target in Night mode.",
-          "boost_heat_temp": "Heating target in Boost mode.",
-          "boost_cool_temp": "Cooling target in Boost mode."
+          "eco_heat_temp": "Heating threshold in Eco mode.",
+          "eco_cool_temp": "Cooling threshold in Eco mode.",
+          "away_heat_temp": "Heating threshold in Away mode.",
+          "away_cool_temp": "Cooling threshold in Away mode.",
+          "ventilation_heat_temp": "Heating threshold in Ventilation mode.",
+          "ventilation_cool_temp": "Cooling threshold in Ventilation mode.",
+          "night_heat_temp": "Heating threshold in Night mode.",
+          "night_cool_temp": "Cooling threshold in Night mode.",
+          "boost_heat_temp": "Heating threshold in Boost mode.",
+          "boost_cool_temp": "Cooling threshold in Boost mode."
         }
       },
       "schedule": {
         "title": "Night Mode Schedule",
-        "description": "Optional automatic switching to Night mode and restoring to Normal mode. Separate times can be configured for workdays and weekends/holidays.",
+        "description": "Optional automatic switch to Night mode and restore to Normal mode. Separate times can be set for workdays and weekends/days off for both evening start and morning restore.",
         "data": {
           "night_schedule_enabled": "Enable automatic night schedule",
           "weekend_sensor": "Weekend mode sensor – TODAY (optional)",
           "next_day_weekend_sensor": "Weekend mode sensor – TOMORROW (optional)",
           "night_start_time_workday": "Night mode start (evening before workday)",
-          "night_start_time_weekend": "Night mode start (evening before weekend / holiday)",
-          "night_end_time_workday": "Restore to Normal (workday)",
-          "night_end_time_weekend": "Restore to Normal (weekend / holiday)"
+          "night_start_time_weekend": "Night mode start (evening before weekend / day off)",
+          "night_end_time_workday": "Restore to Normal mode (workday)",
+          "night_end_time_weekend": "Restore to Normal mode (weekend / day off)"
         },
         "data_description": {
           "night_schedule_enabled": "When enabled, the thermostat automatically switches between Normal and Night presets at the configured times.",
-          "weekend_sensor": "A 'binary_sensor' that is ON when TODAY is a weekend/holiday. If omitted, Saturday–Sunday is used.",
-          "next_day_weekend_sensor": "A 'binary_sensor' that is ON when TOMORROW is a weekend/holiday. If omitted, tomorrow's day of week is used.",
-          "night_start_time_workday": "Switches from Normal to Night at this time if tomorrow is a workday.",
-          "night_start_time_weekend": "Switches from Normal to Night at this time if tomorrow is a weekend/holiday.",
-          "night_end_time_workday": "Restores from Night to Normal at this time if today is a workday.",
-          "night_end_time_weekend": "Restores from Night to Normal at this time if today is a weekend/holiday."
+          "weekend_sensor": "A 'binary_sensor' that is ON when TODAY is a weekend/holiday/day off. If empty, Saturday–Sunday is used.",
+          "next_day_weekend_sensor": "A 'binary_sensor' that is ON when TOMORROW will be a weekend/holiday/day off. If empty, it checks whether tomorrow is Saturday/Sunday.",
+          "night_start_time_workday": "Switches from Normal to Night mode at this time if tomorrow is a workday.",
+          "night_start_time_weekend": "Switches from Normal to Night mode at this time if tomorrow is a weekend/day off. (Set to the same time if you do not want a separate time.)",
+          "night_end_time_workday": "Restores from Night to Normal mode at this time if today is a workday.",
+          "night_end_time_weekend": "Restores from Night to Normal mode at this time if today is a weekend/day off."
+        }
+      },
+      "openings_menu": {
+        "title": "Openings",
+        "description": "Currently configured sensors: {current_openings}",
+        "data": {
+          "reset_openings": "Re-enter openings list"
+        },
+        "data_description": {
+          "reset_openings": "Enable this if you want to clear and re-add the room's window/door sensors."
         }
       },
       "openings": {
-        "title": "Window & Door Sensors",
-        "description": "Add one or more window/door sensors with individual open and close delays.",
+        "title": "Add Opening",
+        "description": "Select the room's window or door sensor.",
         "data": {
-          "openings": "Openings"
+          "entity_id": "Window / door sensor",
+          "open_delay_minutes": "Open delay (minutes)",
+          "close_delay_minutes": "Close delay (minutes)",
+          "add_another": "Add another opening"
         },
         "data_description": {
-          "openings": "List of 'binary_sensor' entities (ON = open, OFF = closed) that trigger Ventilation mode after the configured delay."
+          "entity_id": "The 'binary_sensor' entity (e.g. contact sensor). ON = open, OFF = closed.",
+          "open_delay_minutes": "How many minutes of continuous opening before the thermostat switches to 'Ventilation' mode.",
+          "close_delay_minutes": "How many minutes after the sensor closes before switching back to the pre-ventilation mode.",
+          "add_another": "Enable this if you want to add another window/door after saving."
         }
       }
     }
