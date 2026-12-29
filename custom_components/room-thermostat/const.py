@@ -5,6 +5,7 @@ DOMAIN = "room_thermostat"
 # Alapbeállítások
 CONF_TARGET_SENSOR = "target_sensor"
 CONF_HUMIDITY_SENSOR = "humidity_sensor"
+CONF_ABSOLUTE_HUMIDITY_SENSOR = "absolute_humidity_sensor"
 CONF_HEATER = "heater"
 CONF_COOLER = "cooler"
 CONF_MIN_TEMP = "min_temp"

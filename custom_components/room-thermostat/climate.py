@@ -42,6 +42,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ALL_OPTIONAL_HVAC_MODES,
     ALL_OPTIONAL_PRESETS,
+    CONF_ABSOLUTE_HUMIDITY_SENSOR,
     CONF_AWAY_COOL_TEMP,
     CONF_AWAY_HEAT_TEMP,
     CONF_BOOST_COOL_TEMP,
@@ -145,6 +146,9 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self._target_sensor: str = _get_cfg(data, options, CONF_TARGET_SENSOR)
         self._humidity_sensor: str | None = (
             _get_cfg(data, options, CONF_HUMIDITY_SENSOR) or None
+        )
+        self._absolute_humidity_sensor: str | None = (
+            _get_cfg(data, options, CONF_ABSOLUTE_HUMIDITY_SENSOR) or None
         )
         self._heater: str | None = _get_cfg(data, options, CONF_HEATER) or None
         self._cooler: str | None = _get_cfg(data, options, CONF_COOLER) or None
@@ -265,6 +269,7 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self._target_temp_high: float = 25.0
         self._current_temp: float | None = None
         self._current_humidity: float | None = None
+        self._current_absolute_humidity: float | None = None
         self._last_switch_time: datetime | None = None
         self._preset_before_ventilation: str | None = None
         self._triggered_openings: set[str] = set()
@@ -355,6 +360,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             "enabled_presets": list(self._enabled_presets),
             "enabled_hvac_modes": [m.value for m in self._attr_hvac_modes],
             "humidity_sensor": self._humidity_sensor,
+            "absolute_humidity_sensor": self._absolute_humidity_sensor,
+            "current_absolute_humidity": self._current_absolute_humidity,
             "saved_none_low": self._saved_none_low,
             "saved_none_high": self._saved_none_high,
             "preset_before_ventilation": self._preset_before_ventilation,
@@ -432,6 +439,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         tracked = [self._target_sensor]
         if self._humidity_sensor:
             tracked.append(self._humidity_sensor)
+        if self._absolute_humidity_sensor:
+            tracked.append(self._absolute_humidity_sensor)
         if self._heater:
             tracked.append(self._heater)
         if self._cooler:
@@ -541,6 +550,16 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                     pass
         else:
             self._current_humidity = None
+
+        if self._absolute_humidity_sensor:
+            abs_hum_st = self.hass.states.get(self._absolute_humidity_sensor)
+            if abs_hum_st and abs_hum_st.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                try:
+                    self._current_absolute_humidity = float(abs_hum_st.state)
+                except ValueError:
+                    pass
+        else:
+            self._current_absolute_humidity = None
 
     @callback
     def _async_sensor_or_switch_changed(self, event: Event) -> None:

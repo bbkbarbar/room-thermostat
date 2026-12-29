@@ -32,6 +32,7 @@ class RoomThermostatCard extends HTMLElement {
     this._renderedKey = null;
     this._graphPoints = [];
     this._humidityPoints = [];
+    this._absHumidityPoints = [];
     this._ventIntervals = [];
     this._lastGraphFetch = 0;
     this._fetchingGraph = false;
@@ -49,6 +50,8 @@ class RoomThermostatCard extends HTMLElement {
       show_graph: false,
       show_graph_humidity: false,
       graph_humidity_color: "#00bcd4",
+      show_graph_absolute_humidity: false,
+      graph_absolute_humidity_color: "#fdd835",
     };
   }
 
@@ -68,6 +71,8 @@ class RoomThermostatCard extends HTMLElement {
       show_graph_ventilation: false,
       show_graph_humidity: false,
       graph_humidity_color: "#00bcd4",
+      show_graph_absolute_humidity: false,
+      graph_absolute_humidity_color: "#fdd835",
       graph_ventilation_style: "gradient", // "gradient" | "bar" | "hatched" | "line"
       graph_hours: 12,
       graph_opacity: 0.35,
@@ -120,6 +125,28 @@ class RoomThermostatCard extends HTMLElement {
     return null;
   }
 
+  _resolveAbsoluteHumidityEntity(entity) {
+    const attrs = entity?.attributes || {};
+    if (
+      attrs.absolute_humidity_sensor &&
+      this._hass?.states?.[attrs.absolute_humidity_sensor]
+    ) {
+      return attrs.absolute_humidity_sensor;
+    }
+    if (Array.isArray(this._config.sensors)) {
+      for (const s of this._config.sensors) {
+        if (!s?.entity) continue;
+        const st = this._hass?.states?.[s.entity];
+        if (!st) continue;
+        const unit = String(st.attributes?.unit_of_measurement || "").toLowerCase();
+        if (unit === "g/m³" || unit === "g/m3") {
+          return s.entity;
+        }
+      }
+    }
+    return null;
+  }
+
   _formatTemp(val) {
     if (val === undefined || val === null || Number.isNaN(Number(val))) {
       return "–";
@@ -145,8 +172,11 @@ class RoomThermostatCard extends HTMLElement {
     const humidityEntity = this._config.show_graph_humidity
       ? this._resolveHumidityEntity(entity)
       : null;
+    const absHumidityEntity = this._config.show_graph_absolute_humidity
+      ? this._resolveAbsoluteHumidityEntity(entity)
+      : null;
     const hours = Number(this._config.graph_hours) > 0 ? Number(this._config.graph_hours) : 12;
-    const fetchKey = `${targetEntity}|${hours}|${needVent}|${humidityEntity || ""}`;
+    const fetchKey = `${targetEntity}|${hours}|${needVent}|${humidityEntity || ""}|${absHumidityEntity || ""}`;
     const now = Date.now();
     const refreshMs = 5 * 60 * 1000;
 
@@ -162,6 +192,7 @@ class RoomThermostatCard extends HTMLElement {
     const entitySet = new Set([targetEntity]);
     if (needVent) entitySet.add(this._config.entity);
     if (humidityEntity) entitySet.add(humidityEntity);
+    if (absHumidityEntity) entitySet.add(absHumidityEntity);
 
     const entities = Array.from(entitySet);
     const url = `history/period/${start}?filter_entity_id=${encodeURIComponent(entities.join(","))}`;
@@ -211,6 +242,23 @@ class RoomThermostatCard extends HTMLElement {
         }
       }
 
+      const absHumPoints = [];
+      if (absHumidityEntity) {
+        const absSeries = findSeries(absHumidityEntity);
+        for (const item of absSeries) {
+          const ts = new Date(item.last_updated || item.last_changed).getTime();
+          if (Number.isNaN(ts)) continue;
+          const rawVal = item.state;
+          if (rawVal === undefined || rawVal === null || rawVal === "unavailable" || rawVal === "unknown") {
+            continue;
+          }
+          const num = Number(rawVal);
+          if (!Number.isNaN(num)) {
+            absHumPoints.push({ t: ts, v: num });
+          }
+        }
+      }
+
       const climateSeries = findSeries(this._config.entity);
       const ventIntervals = [];
       if (needVent) {
@@ -233,6 +281,7 @@ class RoomThermostatCard extends HTMLElement {
 
       this._graphPoints = points;
       this._humidityPoints = humPoints;
+      this._absHumidityPoints = absHumPoints;
       this._ventIntervals = ventIntervals;
       this._lastGraphFetch = Date.now();
       this._renderedKey = null;
@@ -240,6 +289,7 @@ class RoomThermostatCard extends HTMLElement {
     } catch (_err) {
       this._graphPoints = [];
       this._humidityPoints = [];
+      this._absHumidityPoints = [];
       this._ventIntervals = [];
       this._lastGraphFetch = Date.now();
     } finally {
@@ -314,7 +364,7 @@ class RoomThermostatCard extends HTMLElement {
     return { linePath, lo, hi, rangeV, data };
   }
 
-  _buildGraphSvg(hvacAction, hvacMode, attrs, hasHumiditySensor) {
+  _buildGraphSvg(hvacAction, hvacMode, attrs, hasHumiditySensor, hasAbsHumiditySensor) {
     if (!this._config.show_graph || this._graphPoints.length < 2) {
       return "";
     }
@@ -348,11 +398,12 @@ class RoomThermostatCard extends HTMLElement {
     const uid = Math.random().toString(36).slice(2, 8);
     const gradId = `rt-grad-${uid}`;
     const humGradId = `rt-hum-grad-${uid}`;
+    const absHumGradId = `rt-abshum-grad-${uid}`;
     const ventGradId = `rt-vent-grad-${uid}`;
     const ventHatchId = `rt-vent-hatch-${uid}`;
     const ventClipId = `rt-vent-clip-${uid}`;
 
-    // Páratartalom-grafikon (csak ha engedélyezve van és van páraszenzor)
+    // Relatív páratartalom-grafikon (független az abszolút párától)
     let humSvg = "";
     if (
       this._config.show_graph_humidity &&
@@ -370,11 +421,36 @@ class RoomThermostatCard extends HTMLElement {
       if (humGraph) {
         const humColor = this._config.graph_humidity_color || "#00bcd4";
         const humStrokeOp = Math.min(0.95, Math.max(0.18, lineOpacity * 0.9));
-        const humFillOp = Math.max(0.03, lineOpacity * 0.14);
         const humAreaPath = `${humGraph.linePath} L ${W},${H} L 0,${H} Z`;
         humSvg = `
           <path d="${humAreaPath}" fill="url(#${humGradId})" />
           <path d="${humGraph.linePath}" fill="none" stroke="${humColor}" stroke-opacity="${humStrokeOp.toFixed(2)}" stroke-width="1.35" stroke-dasharray="3 2" stroke-linejoin="round" stroke-linecap="round" />
+        `;
+      }
+    }
+
+    // Abszolút páratartalom-grafikon (független a relatív párától)
+    let absHumSvg = "";
+    if (
+      this._config.show_graph_absolute_humidity &&
+      hasAbsHumiditySensor &&
+      this._absHumidityPoints.length >= 2
+    ) {
+      const absHumGraph = this._smoothSeries(
+        this._absHumidityPoints,
+        W,
+        H,
+        minTGlobal,
+        spanTGlobal,
+        false
+      );
+      if (absHumGraph) {
+        const absHumColor = this._config.graph_absolute_humidity_color || "#fdd835";
+        const absStrokeOp = Math.min(0.95, Math.max(0.2, lineOpacity * 0.95));
+        const absAreaPath = `${absHumGraph.linePath} L ${W},${H} L 0,${H} Z`;
+        absHumSvg = `
+          <path d="${absAreaPath}" fill="url(#${absHumGradId})" />
+          <path d="${absHumGraph.linePath}" fill="none" stroke="${absHumColor}" stroke-opacity="${absStrokeOp.toFixed(2)}" stroke-width="1.35" stroke-dasharray="1.5 2.5" stroke-linejoin="round" stroke-linecap="round" />
         `;
       }
     }
@@ -486,6 +562,8 @@ class RoomThermostatCard extends HTMLElement {
 
     const humColor = this._config.graph_humidity_color || "#00bcd4";
     const humFillOp = Math.max(0.03, lineOpacity * 0.14);
+    const absHumColor = this._config.graph_absolute_humidity_color || "#fdd835";
+    const absHumFillOp = Math.max(0.03, lineOpacity * 0.12);
 
     return `
       <svg class="bg-graph" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
@@ -498,11 +576,16 @@ class RoomThermostatCard extends HTMLElement {
             <stop offset="0%" stop-color="${humColor}" stop-opacity="${humFillOp.toFixed(3)}" />
             <stop offset="100%" stop-color="${humColor}" stop-opacity="0" />
           </linearGradient>
+          <linearGradient id="${absHumGradId}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${absHumColor}" stop-opacity="${absHumFillOp.toFixed(3)}" />
+            <stop offset="100%" stop-color="${absHumColor}" stop-opacity="0" />
+          </linearGradient>
           ${extraDefs}
         </defs>
         ${ventSvg}
         ${targetSvg}
         ${humSvg}
+        ${absHumSvg}
         <path d="${areaPath}" fill="url(#${gradId})" />
         <path d="${linePath}" fill="none" stroke="${color}" stroke-opacity="${strokeOpacity}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
         ${ventLineOverlay}
@@ -622,7 +705,7 @@ class RoomThermostatCard extends HTMLElement {
     return rows;
   }
 
-  _computeRenderKey(entity, rows, hasHumiditySensor) {
+  _computeRenderKey(entity, rows, hasHumiditySensor, hasAbsHumiditySensor) {
     const attrs = entity.attributes;
     return JSON.stringify([
       entity.state,
@@ -634,7 +717,9 @@ class RoomThermostatCard extends HTMLElement {
       attrs.current_temperature,
       attrs.current_humidity,
       attrs.humidity_sensor,
+      attrs.absolute_humidity_sensor,
       hasHumiditySensor,
+      hasAbsHumiditySensor,
       attrs.hvac_modes,
       attrs.enabled_presets || attrs.preset_modes,
       Array.isArray(attrs.triggered_openings) ? attrs.triggered_openings.join(",") : "",
@@ -649,11 +734,14 @@ class RoomThermostatCard extends HTMLElement {
       this._config.show_graph_ventilation,
       this._config.show_graph_humidity,
       this._config.graph_humidity_color,
+      this._config.show_graph_absolute_humidity,
+      this._config.graph_absolute_humidity_color,
       this._config.graph_ventilation_style,
       this._config.graph_opacity,
       this._config.graph_color,
       this._graphPoints.length,
       this._humidityPoints.length,
+      this._absHumidityPoints.length,
       this._ventIntervals.length,
       this._graphPoints.length ? this._graphPoints[this._graphPoints.length - 1].t : 0,
       rows,
@@ -677,8 +765,15 @@ class RoomThermostatCard extends HTMLElement {
     const attrs = entity.attributes;
     const humidityEntity = this._resolveHumidityEntity(entity);
     const hasHumiditySensor = Boolean(humidityEntity);
+    const absHumidityEntity = this._resolveAbsoluteHumidityEntity(entity);
+    const hasAbsHumiditySensor = Boolean(absHumidityEntity);
     const rows = this._buildSensorRows(entity);
-    const renderKey = this._computeRenderKey(entity, rows, hasHumiditySensor);
+    const renderKey = this._computeRenderKey(
+      entity,
+      rows,
+      hasHumiditySensor,
+      hasAbsHumiditySensor
+    );
     if (this._renderedKey === renderKey) {
       return;
     }
@@ -980,7 +1075,13 @@ class RoomThermostatCard extends HTMLElement {
 
       <ha-card>
         <div class="top-area">
-          ${this._buildGraphSvg(hvacAction, hvacMode, attrs, hasHumiditySensor)}
+          ${this._buildGraphSvg(
+            hvacAction,
+            hvacMode,
+            attrs,
+            hasHumiditySensor,
+            hasAbsHumiditySensor
+          )}
           ${
             this._config.show_header
               ? `<div class="header" data-entity="${this._config.entity}">
@@ -1169,7 +1270,11 @@ class RoomThermostatCardEditor extends HTMLElement {
     const ventStyle = c.graph_ventilation_style || "gradient";
     const forceRow = c.force_row ?? "auto";
     const humColor = c.graph_humidity_color || "#00bcd4";
-    const colorPickerVal = /^#[0-9a-fA-F]{6}$/.test(humColor) ? humColor : "#00bcd4";
+    const humColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(humColor) ? humColor : "#00bcd4";
+    const absHumColor = c.graph_absolute_humidity_color || "#fdd835";
+    const absHumColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(absHumColor)
+      ? absHumColor
+      : "#fdd835";
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -1222,7 +1327,8 @@ class RoomThermostatCardEditor extends HTMLElement {
         <label class="row"><input data-k="show_graph" data-type="bool" type="checkbox" ${c.show_graph ? "checked" : ""}> Grafikon</label>
         <label class="row"><input data-k="show_graph_target" data-type="bool" type="checkbox" ${c.show_graph_target ? "checked" : ""}> Célvonalak</label>
         <label class="row"><input data-k="show_graph_ventilation" data-type="bool" type="checkbox" ${c.show_graph_ventilation ? "checked" : ""}> Szellőztetés</label>
-        <label class="row"><input data-k="show_graph_humidity" data-type="bool" type="checkbox" ${c.show_graph_humidity ? "checked" : ""}> Pára-grafikon (ha van szenzor)</label>
+        <label class="row"><input data-k="show_graph_humidity" data-type="bool" type="checkbox" ${c.show_graph_humidity ? "checked" : ""}> Relatív pára-grafikon</label>
+        <label class="row"><input data-k="show_graph_absolute_humidity" data-type="bool" type="checkbox" ${c.show_graph_absolute_humidity ? "checked" : ""}> Abszolút pára-grafikon</label>
         <label>Szellőztetés stílus
           <select data-k="graph_ventilation_style">
             <option value="gradient" ${ventStyle === "gradient" ? "selected" : ""}>gradient</option>
@@ -1231,10 +1337,16 @@ class RoomThermostatCardEditor extends HTMLElement {
             <option value="line" ${ventStyle === "line" ? "selected" : ""}>line</option>
           </select>
         </label>
-        <label>Pára-grafikon színe
+        <label>Relatív pára színe
           <div class="color-wrap">
-            <input type="color" data-color-sync="graph_humidity_color" value="${colorPickerVal}">
+            <input type="color" data-color-sync="graph_humidity_color" value="${humColorPickerVal}">
             <input type="text" data-k="graph_humidity_color" value="${humColor}" placeholder="#00bcd4">
+          </div>
+        </label>
+        <label>Abszolút pára színe
+          <div class="color-wrap">
+            <input type="color" data-color-sync="graph_absolute_humidity_color" value="${absHumColorPickerVal}">
+            <input type="text" data-k="graph_absolute_humidity_color" value="${absHumColor}" placeholder="#fdd835">
           </div>
         </label>
         <label>Órák száma
