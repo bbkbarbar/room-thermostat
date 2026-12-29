@@ -200,7 +200,7 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
-### `v1.7.2`
+### `v1.7.3`
 * **Fejlesztés:** A `páratartalom` sorra kattintva, a páratartalom sensor részletei nyílnak meg rögtön.
 
 ### `v1.7.2`
