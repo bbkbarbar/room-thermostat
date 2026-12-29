@@ -934,7 +934,7 @@ class RoomThermostatCard extends HTMLElement {
                   .map((p) => {
                     const meta = PRESET_META[p] || {
                       label: p,
-                      icon: "mdi:tune",
+                      icon: "mdi:thermometer-chevron-up",
                     };
                     const active = presetMode === p ? "active" : "";
                     return `
