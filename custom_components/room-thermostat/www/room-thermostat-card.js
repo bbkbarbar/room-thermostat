@@ -30,6 +30,7 @@ class RoomThermostatCard extends HTMLElement {
     this._hass = null;
     this._renderedKey = null;
     this._graphPoints = [];
+    this._ventIntervals = [];
     this._lastGraphFetch = 0;
     this._fetchingGraph = false;
     this._graphFetchKey = null;
@@ -46,8 +47,10 @@ class RoomThermostatCard extends HTMLElement {
       show_action: true,
       font_scale: 1,
       show_graph: false,
+      show_graph_target: false,
+      show_graph_ventilation: false,
       graph_hours: 12,
-      graph_opacity: 0.28,
+      graph_opacity: 0.35,
       heating_bg: "rgba(235, 141, 26, 0.3)",
       heating_border: "2px solid #eb8d1a",
       cooling_bg: "rgba(33, 150, 243, 0.3)",
@@ -97,8 +100,9 @@ class RoomThermostatCard extends HTMLElement {
     if (!this._config.show_graph || !this._hass || this._fetchingGraph) return;
 
     const targetEntity = this._config.graph_entity || this._config.entity;
+    const needVent = Boolean(this._config.show_graph_ventilation);
     const hours = Number(this._config.graph_hours) > 0 ? Number(this._config.graph_hours) : 12;
-    const fetchKey = `${targetEntity}|${hours}`;
+    const fetchKey = `${targetEntity}|${hours}|${needVent}`;
     const now = Date.now();
     const refreshMs = 5 * 60 * 1000; // 5 percenként frissít
 
@@ -108,21 +112,31 @@ class RoomThermostatCard extends HTMLElement {
 
     this._fetchingGraph = true;
     this._graphFetchKey = fetchKey;
-    const start = new Date(now - hours * 3600 * 1000).toISOString();
-    const isClimate = targetEntity.startsWith("climate.");
-    const url = `history/period/${start}?filter_entity_id=${encodeURIComponent(targetEntity)}&minimal_response=0&no_attributes=0`;
+    const startMs = now - hours * 3600 * 1000;
+    const start = new Date(startMs).toISOString();
+
+    const entities = [targetEntity];
+    if (needVent && targetEntity !== this._config.entity) {
+      entities.push(this._config.entity);
+    }
+
+    const url = `history/period/${start}?filter_entity_id=${encodeURIComponent(entities.join(","))}&minimal_response=0&no_attributes=0`;
 
     try {
       const resp = await this._hass.callApi("GET", url);
-      const series = Array.isArray(resp) && Array.isArray(resp[0]) ? resp[0] : [];
+      const lists = Array.isArray(resp) ? resp : [];
+
+      const findSeries = (id) =>
+        lists.find((arr) => Array.isArray(arr) && arr.length > 0 && arr[0].entity_id === id) || [];
+
+      const tempSeries = findSeries(targetEntity);
+      const isClimate = targetEntity.startsWith("climate.");
       const points = [];
 
-      for (const item of series) {
+      for (const item of tempSeries) {
         const ts = new Date(item.last_updated || item.last_changed).getTime();
         if (Number.isNaN(ts)) continue;
-        const rawVal = isClimate
-          ? item.attributes?.current_temperature
-          : item.state;
+        const rawVal = isClimate ? item.attributes?.current_temperature : item.state;
         if (rawVal === undefined || rawVal === null || rawVal === "unavailable" || rawVal === "unknown") {
           continue;
         }
@@ -132,19 +146,41 @@ class RoomThermostatCard extends HTMLElement {
         }
       }
 
+      const ventIntervals = [];
+      if (needVent) {
+        const climateSeries = findSeries(this._config.entity);
+        let openStart = null;
+        for (const item of climateSeries) {
+          const ts = new Date(item.last_updated || item.last_changed).getTime();
+          if (Number.isNaN(ts)) continue;
+          const isVent = item.attributes?.preset_mode === "ventilation";
+          if (isVent && openStart === null) {
+            openStart = Math.max(startMs, ts);
+          } else if (!isVent && openStart !== null) {
+            ventIntervals.push({ start: openStart, end: ts });
+            openStart = null;
+          }
+        }
+        if (openStart !== null) {
+          ventIntervals.push({ start: openStart, end: now });
+        }
+      }
+
       this._graphPoints = points;
+      this._ventIntervals = ventIntervals;
       this._lastGraphFetch = Date.now();
       this._renderedKey = null;
       this._render();
     } catch (_err) {
       this._graphPoints = [];
+      this._ventIntervals = [];
       this._lastGraphFetch = Date.now();
     } finally {
       this._fetchingGraph = false;
     }
   }
 
-  _buildGraphSvg(hvacAction, hvacMode) {
+  _buildGraphSvg(hvacAction, hvacMode, attrs) {
     if (!this._config.show_graph || this._graphPoints.length < 2) {
       return "";
     }
@@ -154,12 +190,18 @@ class RoomThermostatCard extends HTMLElement {
     const maxT = pts[pts.length - 1].t;
     const spanT = maxT - minT || 1;
 
-    // így eltűnik a 0,1 °C-os oda-vissza "fűrészfog"
     // 1. Simítás: 6-8 órás ablakban ~10-15 perces bontás (max 40 pont),
-    // így a rövidebb fűtési ciklusok felfutása is szépen kirajzolódik
+    // a valódi minimumok/maximumok megőrzésével
     const bucketCount = Math.min(40, Math.max(12, Math.round(pts.length / 4)));
     const bucketSize = spanT / bucketCount;
     const smoothed = [];
+
+    let rawMinV = Infinity;
+    let rawMaxV = -Infinity;
+    for (const p of pts) {
+      if (p.v < rawMinV) rawMinV = p.v;
+      if (p.v > rawMaxV) rawMaxV = p.v;
+    }
 
     for (let i = 0; i < bucketCount; i++) {
       const bStart = minT + i * bucketSize;
@@ -170,42 +212,99 @@ class RoomThermostatCard extends HTMLElement {
       if (inBucket.length > 0) {
         const avgT = inBucket.reduce((s, p) => s + p.t, 0) / inBucket.length;
         const avgV = inBucket.reduce((s, p) => s + p.v, 0) / inBucket.length;
-        smoothed.push({ t: avgT, v: avgV });
+        const bMin = Math.min(...inBucket.map((p) => p.v));
+        const bMax = Math.max(...inBucket.map((p) => p.v));
+
+        let v = avgV;
+        if (bMin === rawMinV && bMax !== rawMaxV) {
+          v = bMin;
+        } else if (bMax === rawMaxV && bMin !== rawMinV) {
+          v = bMax;
+        }
+        smoothed.push({ t: avgT, v });
       }
     }
 
     const data = smoothed.length >= 2 ? smoothed : pts;
 
-    let minV = Infinity;
-    let maxV = -Infinity;
-    for (const p of data) {
-      if (p.v < minV) minV = p.v;
-      if (p.v > maxV) maxV = p.v;
-    }
-    const spanV = maxV - minV;
+    const spanV = rawMaxV - rawMinV;
     const padV = spanV < 0.2 ? 0.5 : spanV * 0.22;
-    const lo = minV - padV;
-    const hi = maxV + padV;
+    const lo = rawMinV - padV;
+    const hi = rawMaxV + padV;
     const rangeV = hi - lo || 1;
 
     const W = 300;
     const H = 100;
+    const tStart = data[0].t;
+    const tSpan = data[data.length - 1].t - tStart || 1;
+
     const coords = data.map((p) => ({
-      x: ((p.t - data[0].t) / (data[data.length - 1].t - data[0].t || 1)) * W,
+      x: ((p.t - tStart) / tSpan) * W,
       y: H - ((p.v - lo) / rangeV) * (H - 16) - 6,
     }));
 
-    // 2. Lekerekített görbe (smooth quadratic Bézier)
+    // 2. Lekerekített görbe (smooth quadratic Bézier), a min/max pontokon pontos érintés
     let linePath = `M ${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)}`;
     for (let i = 1; i < coords.length - 1; i++) {
-      const mx = (coords[i].x + coords[i + 1].x) / 2;
-      const my = (coords[i].y + coords[i + 1].y) / 2;
-      linePath += ` Q ${coords[i].x.toFixed(1)},${coords[i].y.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}`;
+      const isExtreme = data[i].v === rawMinV || data[i].v === rawMaxV;
+      if (isExtreme) {
+        linePath += ` L ${coords[i].x.toFixed(1)},${coords[i].y.toFixed(1)}`;
+      } else {
+        const mx = (coords[i].x + coords[i + 1].x) / 2;
+        const my = (coords[i].y + coords[i + 1].y) / 2;
+        linePath += ` Q ${coords[i].x.toFixed(1)},${coords[i].y.toFixed(1)} ${mx.toFixed(1)},${my.toFixed(1)}`;
+      }
     }
     const last = coords[coords.length - 1];
     linePath += ` T ${last.x.toFixed(1)},${last.y.toFixed(1)}`;
 
     const areaPath = `${linePath} L ${W},${H} L 0,${H} Z`;
+
+    // 3. Visszamenőleges szellőztetési sávok
+    let ventSvg = "";
+    if (this._config.show_graph_ventilation && this._ventIntervals.length > 0) {
+      for (const iv of this._ventIntervals) {
+        const x1 = Math.max(0, Math.min(W, ((iv.start - tStart) / tSpan) * W));
+        const x2 = Math.max(0, Math.min(W, ((iv.end - tStart) / tSpan) * W));
+        if (x2 > x1) {
+          const width = Math.max(1.5, x2 - x1);
+          ventSvg += `<rect x="${x1.toFixed(1)}" y="0" width="${width.toFixed(1)}" height="${H}" fill="#4fc3f7" fill-opacity="0.14" />`;
+        }
+      }
+    }
+
+    // 4. Célhőmérséklet-vonalak (opcionális, a szélekre rögzítve ha kívül esik)
+    let targetSvg = "";
+    if (this._config.show_graph_target && hvacMode !== "off" && attrs) {
+      const yForTemp = (val) => {
+        if (val === undefined || val === null || Number.isNaN(Number(val))) return null;
+        const num = Number(val);
+        const clamped = Math.min(hi, Math.max(lo, num));
+        return H - ((clamped - lo) / rangeV) * (H - 16) - 6;
+      };
+
+      if (hvacMode === "heat_cool") {
+        const yLow = yForTemp(attrs.target_temp_low);
+        const yHigh = yForTemp(attrs.target_temp_high);
+        if (yLow !== null && yHigh !== null) {
+          const top = Math.min(yLow, yHigh);
+          const height = Math.max(1, Math.abs(yLow - yHigh));
+          targetSvg += `<rect x="0" y="${top.toFixed(1)}" width="${W}" height="${height.toFixed(1)}" fill="#4caf50" fill-opacity="0.06" />`;
+        }
+        if (yLow !== null) {
+          targetSvg += `<line x1="0" y1="${yLow.toFixed(1)}" x2="${W}" y2="${yLow.toFixed(1)}" stroke="#ff9800" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 4" />`;
+        }
+        if (yHigh !== null) {
+          targetSvg += `<line x1="0" y1="${yHigh.toFixed(1)}" x2="${W}" y2="${yHigh.toFixed(1)}" stroke="#2196f3" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 4" />`;
+        }
+      } else {
+        const yTarget = yForTemp(attrs.temperature);
+        if (yTarget !== null) {
+          const tColor = hvacMode === "cool" ? "#2196f3" : "#ff9800";
+          targetSvg += `<line x1="0" y1="${yTarget.toFixed(1)}" x2="${W}" y2="${yTarget.toFixed(1)}" stroke="${tColor}" stroke-opacity="0.5" stroke-width="1.2" stroke-dasharray="4 4" />`;
+        }
+      }
+    }
 
     const color =
       this._config.graph_color ||
@@ -216,7 +315,7 @@ class RoomThermostatCard extends HTMLElement {
         : "var(--primary-text-color, #ffffff)");
 
     const lineOpacity = Number(this._config.graph_opacity ?? 0.35);
-    const fillOpacity = Math.max(0, lineOpacity * 0.3); // nagyon halvány, ~7%-os kitöltés alul
+    const fillOpacity = Math.max(0, lineOpacity * 0.25);
     const gradId = `rt-grad-${Math.random().toString(36).slice(2, 8)}`;
 
     return `
@@ -227,6 +326,8 @@ class RoomThermostatCard extends HTMLElement {
             <stop offset="100%" stop-color="${color}" stop-opacity="0" />
           </linearGradient>
         </defs>
+        ${ventSvg}
+        ${targetSvg}
         <path d="${areaPath}" fill="url(#${gradId})" />
         <path d="${linePath}" fill="none" stroke="${color}" stroke-opacity="${Math.min(1, lineOpacity + 0.1)}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
       </svg>
@@ -358,15 +459,19 @@ class RoomThermostatCard extends HTMLElement {
       attrs.current_humidity,
       attrs.hvac_modes,
       attrs.enabled_presets || attrs.preset_modes,
+      Array.isArray(attrs.triggered_openings) ? attrs.triggered_openings.join(",") : "",
       this._config.font_scale,
       this._config.title_size,
       this._config.sensor_size,
       this._config.temp_size,
       this._config.arrow_size,
       this._config.show_graph,
+      this._config.show_graph_target,
+      this._config.show_graph_ventilation,
       this._config.graph_opacity,
       this._config.graph_color,
       this._graphPoints.length,
+      this._ventIntervals.length,
       this._graphPoints.length ? this._graphPoints[this._graphPoints.length - 1].t : 0,
       rows,
     ]);
@@ -417,6 +522,11 @@ class RoomThermostatCard extends HTMLElement {
       ? attrs.preset_modes
       : ["none"];
 
+    const openList = Array.isArray(attrs.triggered_openings)
+      ? attrs.triggered_openings
+      : [];
+    const isVentOpen = openList.length > 0 || presetMode === "ventilation";
+
     const cardBg =
       hvacAction === "heating"
         ? this._config.heating_bg
@@ -424,12 +534,13 @@ class RoomThermostatCard extends HTMLElement {
         ? this._config.cooling_bg
         : "var(--ha-card-background, var(--card-background-color, rgba(30, 30, 30, 0.55)))";
 
-    const cardBorder =
-      hvacAction === "heating"
-        ? this._config.heating_border
-        : hvacAction === "cooling"
-        ? this._config.cooling_border
-        : this._config.idle_border;
+    const cardBorder = isVentOpen
+      ? "2px dashed #4fc3f7"
+      : hvacAction === "heating"
+      ? this._config.heating_border
+      : hvacAction === "cooling"
+      ? this._config.cooling_border
+      : this._config.idle_border;
 
     const isDual = hvacMode === "heat_cool";
     const lowTemp = attrs.target_temp_low;
@@ -486,6 +597,21 @@ class RoomThermostatCard extends HTMLElement {
           --mdc-icon-size: calc(24px * ${scale});
           color: var(--primary-text-color);
           opacity: 0.9;
+        }
+        .vent-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          padding: 2px 7px;
+          border-radius: 999px;
+          background: rgba(79, 195, 247, 0.18);
+          color: #4fc3f7;
+          font-size: calc(0.75rem * ${scale});
+          font-weight: 600;
+        }
+        .vent-badge ha-icon {
+          --mdc-icon-size: calc(16px * ${scale});
+          color: #4fc3f7;
         }
         .body {
           display: flex;
@@ -635,12 +761,20 @@ class RoomThermostatCard extends HTMLElement {
 
       <ha-card>
         <div class="top-area">
-          ${this._buildGraphSvg(hvacAction)}
+          ${this._buildGraphSvg(hvacAction, hvacMode, attrs)}
           ${
             this._config.show_header
               ? `<div class="header" data-entity="${this._config.entity}">
                    <ha-icon icon="${icon}"></ha-icon>
-                   <span>${name}</span>
+                   <span style="flex:1;">${name}</span>
+                   ${
+                     isVentOpen
+                       ? `<span class="vent-badge" title="Szellőztetés aktív${openList.length ? ": " + openList.join(", ") : ""}">
+                            <ha-icon icon="mdi:window-open-variant"></ha-icon>
+                            ${openList.length > 1 ? `<span>${openList.length}</span>` : ""}
+                          </span>`
+                       : ""
+                   }
                  </div>`
               : ""
           }

@@ -12,7 +12,11 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * Követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással).
   * **`card_mod` nélkül, beépítetten színezi** a kártya hátterét és keretét fűtésnél (narancs) és hűtésnél (kék) – opcionálisan felülírható színekkel.
   * **Skálázható tipográfia és vezérlők:** globális `font_scale`, valamint külön `title_size`, `sensor_size`, `temp_size` és `arrow_size` beállítási lehetőség.
-  * **Opcionális háttérbe simuló hőmérséklet-grafikon:** simított, lekerekített SVG görbe a gombok feletti terület mögött (`show_graph: true`), 5 perces cache-eléssel és kíméletes kliensoldali rajzolással.
+  * **Opcionális háttérbe simuló hőmérséklet-grafikon:**
+    * Simított, lekerekített SVG görbe a gombok feletti terület mögött (`show_graph: true`), 5 perces cache-eléssel és kíméletes kliensoldali rajzolással (a valódi minimum/maximum értékek megőrzésével).
+    * **Célhőmérséklet-vonalak (`show_graph_target: true`):** szaggatott jelölés `heat`/`cool` módban, valamint alsó-felső határ és komfortzóna `heat_cool` (Auto) módban (`off` módban rejtett).
+    * **Visszamenőleges szellőztetési sávok (`show_graph_ventilation: true`):** egyetlen összevont előzmény-lekéréssel halvány kékeszöld függőleges sávként jeleníti meg a múltbeli szellőztetéseket.
+  * **Nyitott ablak / szellőztetés élő jelzése:** aktív nyílászáró-érzékelés (`triggered_openings`) vagy `Szellőztetés` preset esetén szaggatott kék keret és fejléc ablakikon-badge.
   * Dinamikus preset sor: csak az adott szobában engedélyezett preseteket jeleníti meg.
 * **Dinamikus célhőfok-kezelés:**
   * **Auto (`heat_cool`)** módban két célhőmérsékletet (fűtési és hűtési határ) kezel.
@@ -99,6 +103,8 @@ sensor_size: 1.05rem
 temp_size: 2rem
 arrow_size: 34px
 show_graph: true
+show_graph_target: true
+show_graph_ventilation: true
 graph_hours: 8
 graph_entity: sensor.nappali_homerseklet
 graph_opacity: 0.35
@@ -126,7 +132,7 @@ sensors:
 | `name` | Nem | Entitás neve | A kártya fejlécében megjelenő név. |
 | `icon` | Nem | `mdi:air-conditioner` | A fejlécben megjelenő ikon. |
 | `step` | Nem | `0.1` | A `+` / `-` gombok hőmérséklet-lépésköze (°C). |
-| `show_header` | Nem | `true` | Fejléc (ikon + név) megjelenítése. |
+| `show_header` | Nem | `true` | Fejléc (ikon + név + szellőztetés badge) megjelenítése. |
 | `show_action` | Nem | `true` | A `Jelenleg:` sor megjelenítése (pl. `Fűtés`, `Hűtés`, `Készenlét`). |
 | `show_humidity` | Nem | `true` | A `Pára:` sor megjelenítése (ha van páratartalom-szenzor). |
 | `font_scale` | Nem | `1` | Globális méretezési szorzó minden szöveghez és ikonhoz (pl. `1.15` = 15%-kal nagyobb). |
@@ -135,9 +141,11 @@ sensors:
 | `temp_size` | Nem | `calc(1.6rem * font_scale)` | A beállított célhőmérséklet-értékek betűmérete. |
 | `arrow_size` | Nem | `calc(26px * font_scale)` | A felfelé / lefelé hőmérséklet-állító nyilak ikonmérete. |
 | `show_graph` | Nem | `false` | Háttérbe simuló, simított hőmérséklet-grafikon megjelenítése a gombok feletti területen. |
+| `show_graph_target` | Nem | `false` | Célhőmérséklet szaggatott vonalainak megjelenítése a grafikonon (`off` módban rejtett; ha kívül esik a tartományon, a szélére rögzül). |
+| `show_graph_ventilation` | Nem | `false` | Visszamenőleges szellőztetési időszakok jelölése halvány kékeszöld függőleges sávokkal a grafikonon. |
 | `graph_hours` | Nem | `12` | Hány óra előzményét rajzolja ki a grafikon (6–8 órás ablakban is részletes). |
 | `graph_entity` | Nem | `entity` | Opcionálisan külön `sensor.*` entitás a grafikonhoz (ajánlott, ha a `climate.*` helyett közvetlenül a szoba hőmérőjét adnád meg). |
-| `graph_opacity` | Nem | `0.35` | A grafikon vonalának átlátszósága (0.0 – 1.0); a vonal alatti kitöltés ennek finom, halvány aránya (~20%). |
+| `graph_opacity` | Nem | `0.35` | A grafikon vonalának átlátszósága (0.0 – 1.0); a vonal alatti kitöltés ennek finom, halvány aránya (~25%). |
 | `graph_color` | Nem | *automatikus* | Egyedi vonal- és kitöltésszín (pl. `"#ff9800"`). Üresen hagyva az állapot/mód szerint színez (fűtés: narancs, hűtés: kék, egyéb: téma szövegszín). |
 | `sensors` | Nem | `[]` | Extra infósorok listája (`name` vagy `label`, `entity`, opcionális `unit_precision` és `format`). |
 | `heating_bg` | Nem | `rgba(235, 141, 26, 0.3)` | Háttérszín aktív fűtés közben. |
@@ -181,6 +189,12 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v1.6.1`
+* **Újdonság:** Célhőmérséklet-vonalak a háttérgrafikonon (`show_graph_target: true`): `heat`/`cool` módban egy-egy szaggatott vonal, `heat_cool` (Auto) módban alsó-felső határ és halvány komfortzóna sáv (`off` módban rejtett). A látható hőmérséklet-tartományon kívül eső célhőfok a grafikon alsó/felső szélére rögzül.
+* **Újdonság:** Pontosabb grafikon-simítás: a görbe a vödrözés során megőrzi a teljes idősor valódi minimumát és maximumát, így a görbe érintése pontosan illeszkedik a célhőmérséklet-vonalakhoz.
+* **Újdonság:** Nyitott ablak / szellőztetés élő vizuális jelzése a kártyán: aktív `triggered_openings` vagy `Szellőztetés` preset esetén szaggatott kék keret (`#4fc3f7`) és ablakikon-badge jelenik meg a fejlécben.
+* **Újdonság:** Visszamenőleges szellőztetési sávok a grafikonon (`show_graph_ventilation: true`): egyetlen összevont `history/period` lekéréssel halvány kékeszöld függőleges sávként jeleníti meg a múltbeli szellőztetéseket.
 
 ### `v1.6.0`
 * **Újdonság:** Opcionális, háttérbe simuló SVG hőmérséklet-grafikon (`show_graph: true`) a gombok feletti területen:
