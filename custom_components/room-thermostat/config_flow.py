@@ -189,9 +189,12 @@ def _build_base_schema(defaults: dict[str, Any]) -> vol.Schema:
 
 
 def _build_presets_schema(
-    defaults: dict[str, Any], enabled: list[str]
+    defaults: dict[str, Any], enabled: list[str], hvac_modes: list[str]
 ) -> vol.Schema:
     fields: dict[Any, Any] = {}
+    need_heat = "heat" in hvac_modes or "heat_cool" in hvac_modes
+    need_cool = "cool" in hvac_modes or "heat_cool" in hvac_modes
+
     num_sel = selector.NumberSelector(
         selector.NumberSelectorConfig(
             min=5.0,
@@ -203,64 +206,72 @@ def _build_presets_schema(
     )
 
     if PRESET_ECO in enabled:
-        fields[
-            vol.Required(
-                CONF_ECO_HEAT_TEMP,
-                default=defaults.get(CONF_ECO_HEAT_TEMP, DEFAULT_ECO_HEAT_TEMP),
-            )
-        ] = num_sel
-        fields[
-            vol.Required(
-                CONF_ECO_COOL_TEMP,
-                default=defaults.get(CONF_ECO_COOL_TEMP, DEFAULT_ECO_COOL_TEMP),
-            )
-        ] = num_sel
+        if need_heat:
+            fields[
+                vol.Required(
+                    CONF_ECO_HEAT_TEMP,
+                    default=defaults.get(CONF_ECO_HEAT_TEMP, DEFAULT_ECO_HEAT_TEMP),
+                )
+            ] = num_sel
+        if need_cool:
+            fields[
+                vol.Required(
+                    CONF_ECO_COOL_TEMP,
+                    default=defaults.get(CONF_ECO_COOL_TEMP, DEFAULT_ECO_COOL_TEMP),
+                )
+            ] = num_sel
 
     if PRESET_AWAY in enabled:
-        fields[
-            vol.Required(
-                CONF_AWAY_HEAT_TEMP,
-                default=defaults.get(CONF_AWAY_HEAT_TEMP, DEFAULT_AWAY_HEAT_TEMP),
-            )
-        ] = num_sel
-        fields[
-            vol.Required(
-                CONF_AWAY_COOL_TEMP,
-                default=defaults.get(CONF_AWAY_COOL_TEMP, DEFAULT_AWAY_COOL_TEMP),
-            )
-        ] = num_sel
+        if need_heat:
+            fields[
+                vol.Required(
+                    CONF_AWAY_HEAT_TEMP,
+                    default=defaults.get(CONF_AWAY_HEAT_TEMP, DEFAULT_AWAY_HEAT_TEMP),
+                )
+            ] = num_sel
+        if need_cool:
+            fields[
+                vol.Required(
+                    CONF_AWAY_COOL_TEMP,
+                    default=defaults.get(CONF_AWAY_COOL_TEMP, DEFAULT_AWAY_COOL_TEMP),
+                )
+            ] = num_sel
 
     if PRESET_VENTILATION in enabled:
-        fields[
-            vol.Required(
-                CONF_VENTILATION_HEAT_TEMP,
-                default=defaults.get(
-                    CONF_VENTILATION_HEAT_TEMP, DEFAULT_VENTILATION_HEAT_TEMP
-                ),
-            )
-        ] = num_sel
-        fields[
-            vol.Required(
-                CONF_VENTILATION_COOL_TEMP,
-                default=defaults.get(
-                    CONF_VENTILATION_COOL_TEMP, DEFAULT_VENTILATION_COOL_TEMP
-                ),
-            )
-        ] = num_sel
+        if need_heat:
+            fields[
+                vol.Required(
+                    CONF_VENTILATION_HEAT_TEMP,
+                    default=defaults.get(
+                        CONF_VENTILATION_HEAT_TEMP, DEFAULT_VENTILATION_HEAT_TEMP
+                    ),
+                )
+            ] = num_sel
+        if need_cool:
+            fields[
+                vol.Required(
+                    CONF_VENTILATION_COOL_TEMP,
+                    default=defaults.get(
+                        CONF_VENTILATION_COOL_TEMP, DEFAULT_VENTILATION_COOL_TEMP
+                    ),
+                )
+            ] = num_sel
 
     if PRESET_NIGHT in enabled:
-        fields[
-            vol.Required(
-                CONF_NIGHT_HEAT_TEMP,
-                default=defaults.get(CONF_NIGHT_HEAT_TEMP, DEFAULT_NIGHT_HEAT_TEMP),
-            )
-        ] = num_sel
-        fields[
-            vol.Required(
-                CONF_NIGHT_COOL_TEMP,
-                default=defaults.get(CONF_NIGHT_COOL_TEMP, DEFAULT_NIGHT_COOL_TEMP),
-            )
-        ] = num_sel
+        if need_heat:
+            fields[
+                vol.Required(
+                    CONF_NIGHT_HEAT_TEMP,
+                    default=defaults.get(CONF_NIGHT_HEAT_TEMP, DEFAULT_NIGHT_HEAT_TEMP),
+                )
+            ] = num_sel
+        if need_cool:
+            fields[
+                vol.Required(
+                    CONF_NIGHT_COOL_TEMP,
+                    default=defaults.get(CONF_NIGHT_COOL_TEMP, DEFAULT_NIGHT_COOL_TEMP),
+                )
+            ] = num_sel
 
     return vol.Schema(fields)
 
@@ -402,6 +413,9 @@ class RoomThermostatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         enabled = self._data.get(CONF_ENABLED_PRESETS, [])
+        hvac_modes = self._data.get(
+            CONF_ENABLED_HVAC_MODES, list(ALL_OPTIONAL_HVAC_MODES)
+        )
         if user_input is not None:
             self._data.update(user_input)
             if PRESET_NIGHT in enabled:
@@ -414,7 +428,7 @@ class RoomThermostatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="presets",
-            data_schema=_build_presets_schema(self._data, enabled),
+            data_schema=_build_presets_schema(self._data, enabled, hvac_modes),
         )
 
     async def async_step_schedule(
@@ -491,6 +505,9 @@ class RoomThermostatOptionsFlow(config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         enabled = self._data.get(CONF_ENABLED_PRESETS, [])
+        hvac_modes = self._data.get(
+            CONF_ENABLED_HVAC_MODES, list(ALL_OPTIONAL_HVAC_MODES)
+        )
         if user_input is not None:
             self._data.update(user_input)
             if PRESET_NIGHT in enabled:
@@ -501,7 +518,7 @@ class RoomThermostatOptionsFlow(config_entries.OptionsFlow):
 
         return self.async_show_form(
             step_id="presets",
-            data_schema=_build_presets_schema(self._data, enabled),
+            data_schema=_build_presets_schema(self._data, enabled, hvac_modes),
         )
 
     async def async_step_schedule(

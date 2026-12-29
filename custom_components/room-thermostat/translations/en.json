@@ -38,7 +38,7 @@
       },
       "presets": {
         "title": "Preset Temperatures",
-        "description": "Set the fixed heating (low) and cooling (high) target temperatures for the enabled presets. 'Normal' always remembers the last manually set values.",
+        "description": "Set the fixed target temperatures for the enabled presets. Only the targets required by the selected HVAC modes are shown. 'Normal' always remembers the last manually set values.",
         "data": {
           "eco_heat_temp": "Eco – heating target (°C)",
           "eco_cool_temp": "Eco – cooling target (°C)",
@@ -133,7 +133,7 @@
       },
       "presets": {
         "title": "Preset Temperatures",
-        "description": "Set the fixed heating (low) and cooling (high) target temperatures for the enabled presets.",
+        "description": "Set the fixed target temperatures for the enabled presets. Only the targets required by the selected HVAC modes are shown.",
         "data": {
           "eco_heat_temp": "Eco – heating target (°C)",
           "eco_cool_temp": "Eco – cooling target (°C)",

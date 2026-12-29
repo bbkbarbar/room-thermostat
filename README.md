@@ -62,7 +62,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 2. Keresd ki a **Room Thermostat** integrációt.
 3. Kövesd a több lépéses varázslót:
    * **Alapbeállítások:** termosztát neve, hőmérséklet- és (opcionális) páratartalom-szenzor, fűtés/hűtés kapcsolók (`switch` vagy `input_boolean`), min/max hőmérséklet, `cold_tolerance`, `hot_tolerance`, `min_cycle_duration`, **engedélyezett üzemmódok** (`off` + legalább 1 mód) és **engedélyezett presetek**.
-   * **Preset hőmérsékletek:** csak az engedélyezett presetekhez kér be külön fűtési és hűtési értéket (ha egyik sincs bejelölve, a lépést átugorja).
+   * **Preset hőmérsékletek:** dinamikusan csak az engedélyezett presetekhez és csak a kiválasztott üzemmódokhoz kér be fűtési és/vagy hűtési célértéket (ha nincs opcionális preset bejelölve, a lépést átugorja).
    * **Éjszakai mód ütemezése (csak ha az `Éjszaka` engedélyezve van):** engedélyezés, mai/holnapi hétvégi `binary_sensor` kiválasztása, külön esti indulási és reggeli visszaállási időpontok.
    * **Nyílászárók (csak ha a `Szellőztetés` engedélyezve van):** adj hozzá egy vagy több ablak/ajtó `binary_sensor`-t külön nyitási és zárási késleltetéssel.
 
@@ -74,7 +74,7 @@ Minden beállítás utólag bármikor módosítható az integráció kártyájá
 
 | Aktív fűtés | Aktív szellőztetés | Auto (`heat_cool`) |
 | :---: | :---: | :---: |
-| ![Aktív fűtés mód](images/card_heating.png) | ![Aktív szellőztetés mód](images/card_ventilation_2.png) | ![Auto mód](images/card_auto.png) |
+| ![Aktív fűtés mód](images/card_heating.png) | ![Aktív szellőztetés mód](images/card_ventilation.png) | ![Auto mód](images/card_auto.png) |
 
 ### Alap példa (extra szenzorokkal, alapértelmezett színekkel)
 ```yaml
@@ -199,6 +199,10 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v1.7.1`
+* **Fejlesztés:** A Config Flow és Options Flow `Preset hőmérsékletek` lépése dinamikusan csak azokat a célértékeket kéri be, amelyek a kiválasztott üzemmódokhoz szükségesek (pl. csak `off` + `heat` módban nem kéri be a hűtési célhőfokokat).
+* **Javítás:** A `translations/hu.json` fájlban a `presets` lépés kulcsai frissítve `*_low`/`*_high`-ról `*_heat_temp`/`*_cool_temp`-re, így a feliratok és súgószövegek már magyarul jelennek meg.
 
 ### `v1.7.0`
 * **Újdonság:** Szobánként választható, opcionális üzemmódok (`enabled_hvac_modes`) a Config Flow és Options Flow alapbeállításai között:
