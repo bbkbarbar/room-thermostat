@@ -345,6 +345,7 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         attrs: dict[str, Any] = {
             "enabled_presets": list(self._enabled_presets),
             "enabled_hvac_modes": [m.value for m in self._attr_hvac_modes],
+            "humidity_sensor": self._humidity_sensor,
             "saved_none_low": self._saved_none_low,
             "saved_none_high": self._saved_none_high,
             "preset_before_ventilation": self._preset_before_ventilation,

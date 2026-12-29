@@ -201,6 +201,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ## Változásnapló (Changelog)
 
 ### `v1.7.2`
+* **Fejlesztés:** A `páratartalom` sorra kattintva, a páratartalom sensor részletei nyílnak meg rögtön.
+
+### `v1.7.2`
 * **Javítás:** A grafikon színe `heat-cool` mód esetén zöld.
 
 ### `v1.7.1`

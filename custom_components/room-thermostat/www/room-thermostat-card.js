@@ -515,7 +515,7 @@ class RoomThermostatCard extends HTMLElement {
       rows.push({
         name: "Pára",
         value: `${Math.round(Number(attrs.current_humidity))}%`,
-        entity_id: this._config.entity,
+        entity_id: attrs.humidity_sensor || this._config.entity,
       });
     }
 
