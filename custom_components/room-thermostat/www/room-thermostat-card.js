@@ -49,6 +49,7 @@ class RoomThermostatCard extends HTMLElement {
       show_graph: false,
       show_graph_target: false,
       show_graph_ventilation: false,
+      graph_ventilation_style: "gradient", // "gradient" | "bar" | "hatched" | "line"
       graph_hours: 12,
       graph_opacity: 0.35,
       heating_bg: "rgba(235, 141, 26, 0.3)",
@@ -120,14 +121,18 @@ class RoomThermostatCard extends HTMLElement {
       entities.push(this._config.entity);
     }
 
-    const url = `history/period/${start}?filter_entity_id=${encodeURIComponent(entities.join(","))}&minimal_response=0&no_attributes=0`;
+    const url = `history/period/${start}?filter_entity_id=${encodeURIComponent(entities.join(","))}`;
 
     try {
       const resp = await this._hass.callApi("GET", url);
       const lists = Array.isArray(resp) ? resp : [];
 
       const findSeries = (id) =>
-        lists.find((arr) => Array.isArray(arr) && arr.length > 0 && arr[0].entity_id === id) || [];
+        lists.find(
+          (arr) =>
+            Array.isArray(arr) &&
+            arr.some((item) => item && item.entity_id === id)
+        ) || [];
 
       const tempSeries = findSeries(targetEntity);
       const isClimate = targetEntity.startsWith("climate.");
@@ -146,9 +151,9 @@ class RoomThermostatCard extends HTMLElement {
         }
       }
 
+      const climateSeries = findSeries(this._config.entity);
       const ventIntervals = [];
       if (needVent) {
-        const climateSeries = findSeries(this._config.entity);
         let openStart = null;
         for (const item of climateSeries) {
           const ts = new Date(item.last_updated || item.last_changed).getTime();
@@ -190,8 +195,7 @@ class RoomThermostatCard extends HTMLElement {
     const maxT = pts[pts.length - 1].t;
     const spanT = maxT - minT || 1;
 
-    // 1. Simítás: 6-8 órás ablakban ~10-15 perces bontás (max 40 pont),
-    // a valódi minimumok/maximumok megőrzésével
+    // 1. Simítás: max 40 pont, a valódi minimumok/maximumok megőrzésével
     const bucketCount = Math.min(40, Math.max(12, Math.round(pts.length / 4)));
     const bucketSize = spanT / bucketCount;
     const smoothed = [];
@@ -260,15 +264,95 @@ class RoomThermostatCard extends HTMLElement {
 
     const areaPath = `${linePath} L ${W},${H} L 0,${H} Z`;
 
-    // 3. Visszamenőleges szellőztetési sávok
+    const color =
+      this._config.graph_color ||
+      (hvacAction === "heating" || hvacMode === "heat"
+        ? "#ff9800"
+        : hvacAction === "cooling" || hvacMode === "cool"
+        ? "#2196f3"
+        : "var(--primary-text-color, #ffffff)");
+
+    const lineOpacity = Number(this._config.graph_opacity ?? 0.35);
+    const strokeOpacity = Math.min(1, lineOpacity + 0.1);
+    const fillOpacity = Math.max(0, lineOpacity * 0.25);
+    const uid = Math.random().toString(36).slice(2, 8);
+    const gradId = `rt-grad-${uid}`;
+    const ventGradId = `rt-vent-grad-${uid}`;
+    const ventHatchId = `rt-vent-hatch-${uid}`;
+    const ventClipId = `rt-vent-clip-${uid}`;
+
+    // 3. Visszamenőleges szellőztetési jelölés (4 választható stílus)
+    const ventStyle = this._config.graph_ventilation_style || "gradient";
+    let extraDefs = "";
     let ventSvg = "";
+    let ventLineOverlay = "";
+
     if (this._config.show_graph_ventilation && this._ventIntervals.length > 0) {
+      const rects = [];
       for (const iv of this._ventIntervals) {
         const x1 = Math.max(0, Math.min(W, ((iv.start - tStart) / tSpan) * W));
         const x2 = Math.max(0, Math.min(W, ((iv.end - tStart) / tSpan) * W));
         if (x2 > x1) {
-          const width = Math.max(1.5, x2 - x1);
-          ventSvg += `<rect x="${x1.toFixed(1)}" y="0" width="${width.toFixed(1)}" height="${H}" fill="#4fc3f7" fill-opacity="0.14" />`;
+          rects.push({ x: x1, w: Math.max(1.5, x2 - x1) });
+        }
+      }
+
+      if (rects.length > 0) {
+        if (ventStyle === "bar") {
+          // 1. Vékony alsó sáv (timeline)
+          ventSvg = rects
+            .map(
+              (r) =>
+                `<rect x="${r.x.toFixed(1)}" y="${H - 4.5}" width="${r.w.toFixed(1)}" height="4.5" fill="#4fc3f7" fill-opacity="0.7" rx="1.5" />`
+            )
+            .join("");
+        } else if (ventStyle === "hatched") {
+          // 2. Átlós vonalkázás (sraffozás)
+          extraDefs += `
+            <pattern id="${ventHatchId}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+              <line x1="0" y1="0" x2="0" y2="6" stroke="#4fc3f7" stroke-opacity="0.32" stroke-width="1.2" />
+            </pattern>
+          `;
+          ventSvg = rects
+            .map(
+              (r) =>
+                `<rect x="${r.x.toFixed(1)}" y="0" width="${r.w.toFixed(1)}" height="${H}" fill="url(#${ventHatchId})" />`
+            )
+            .join("");
+        } else if (ventStyle === "line") {
+          // 3. Színváltás magán a hőmérséklet-görbén (clipPath segítségével)
+          extraDefs += `
+            <clipPath id="${ventClipId}">
+              ${rects
+                .map(
+                  (r) =>
+                    `<rect x="${r.x.toFixed(1)}" y="0" width="${r.w.toFixed(1)}" height="${H}" />`
+                )
+                .join("")}
+            </clipPath>
+          `;
+          ventLineOverlay = `<path d="${linePath}" clip-path="url(#${ventClipId})" fill="none" stroke="#4fc3f7" stroke-opacity="${Math.min(1, strokeOpacity + 0.35)}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" />`;
+        } else {
+          // 4. Lágy szélű, fentről lefelé halványuló gradiens pára ("gradient" - alapértelmezett)
+          const ventBlurId = `rt-vent-blur-${uid}`;
+          extraDefs += `
+            <linearGradient id="${ventGradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#4fc3f7" stop-opacity="0.72" />
+              <stop offset="55%" stop-color="#4fc3f7" stop-opacity="0.14" />
+              <stop offset="100%" stop-color="#4fc3f7" stop-opacity="0" />
+            </linearGradient>
+            <filter id="${ventBlurId}" x="-20%" y="0%" width="140%" height="100%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="4 0" />
+            </filter>
+          `;
+          ventSvg = `<g filter="url(#${ventBlurId})">` +
+            rects
+              .map(
+                (r) =>
+                  `<rect x="${r.x.toFixed(1)}" y="0" width="${Math.max(3, r.w).toFixed(1)}" height="${H}" fill="url(#${ventGradId})" />`
+              )
+              .join("") +
+            `</g>`;
         }
       }
     }
@@ -306,18 +390,6 @@ class RoomThermostatCard extends HTMLElement {
       }
     }
 
-    const color =
-      this._config.graph_color ||
-      (hvacAction === "heating" || hvacMode === "heat"
-        ? "#ff9800"
-        : hvacAction === "cooling" || hvacMode === "cool"
-        ? "#2196f3"
-        : "var(--primary-text-color, #ffffff)");
-
-    const lineOpacity = Number(this._config.graph_opacity ?? 0.35);
-    const fillOpacity = Math.max(0, lineOpacity * 0.25);
-    const gradId = `rt-grad-${Math.random().toString(36).slice(2, 8)}`;
-
     return `
       <svg class="bg-graph" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
         <defs>
@@ -325,11 +397,13 @@ class RoomThermostatCard extends HTMLElement {
             <stop offset="0%" stop-color="${color}" stop-opacity="${fillOpacity.toFixed(3)}" />
             <stop offset="100%" stop-color="${color}" stop-opacity="0" />
           </linearGradient>
+          ${extraDefs}
         </defs>
         ${ventSvg}
         ${targetSvg}
         <path d="${areaPath}" fill="url(#${gradId})" />
-        <path d="${linePath}" fill="none" stroke="${color}" stroke-opacity="${Math.min(1, lineOpacity + 0.1)}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+        <path d="${linePath}" fill="none" stroke="${color}" stroke-opacity="${strokeOpacity}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+        ${ventLineOverlay}
       </svg>
     `;
   }
@@ -468,6 +542,7 @@ class RoomThermostatCard extends HTMLElement {
       this._config.show_graph,
       this._config.show_graph_target,
       this._config.show_graph_ventilation,
+      this._config.graph_ventilation_style,
       this._config.graph_opacity,
       this._config.graph_color,
       this._graphPoints.length,

@@ -15,7 +15,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * **Opcionális háttérbe simuló hőmérséklet-grafikon:**
     * Simított, lekerekített SVG görbe a gombok feletti terület mögött (`show_graph: true`), 5 perces cache-eléssel és kíméletes kliensoldali rajzolással (a valódi minimum/maximum értékek megőrzésével).
     * **Célhőmérséklet-vonalak (`show_graph_target: true`):** szaggatott jelölés `heat`/`cool` módban, valamint alsó-felső határ és komfortzóna `heat_cool` (Auto) módban (`off` módban rejtett).
-    * **Visszamenőleges szellőztetési sávok (`show_graph_ventilation: true`):** egyetlen összevont előzmény-lekéréssel halvány kékeszöld függőleges sávként jeleníti meg a múltbeli szellőztetéseket.
+    * **Visszamenőleges szellőztetési jelölés (`show_graph_ventilation: true`):** egyetlen összevont előzmény-lekéréssel mutatja a múltbeli szellőztetéseket, **4 választható vizuális stílussal** (`graph_ventilation_style`: `gradient`, `bar`, `hatched`, `line`).
   * **Nyitott ablak / szellőztetés élő jelzése:** aktív nyílászáró-érzékelés (`triggered_openings`) vagy `Szellőztetés` preset esetén szaggatott kék keret és fejléc ablakikon-badge.
   * Dinamikus preset sor: csak az adott szobában engedélyezett preseteket jeleníti meg.
 * **Dinamikus célhőfok-kezelés:**
@@ -105,6 +105,7 @@ arrow_size: 34px
 show_graph: true
 show_graph_target: true
 show_graph_ventilation: true
+graph_ventilation_style: gradient # gradient | bar | hatched | line
 graph_hours: 8
 graph_entity: sensor.nappali_homerseklet
 graph_opacity: 0.35
@@ -142,7 +143,8 @@ sensors:
 | `arrow_size` | Nem | `calc(26px * font_scale)` | A felfelé / lefelé hőmérséklet-állító nyilak ikonmérete. |
 | `show_graph` | Nem | `false` | Háttérbe simuló, simított hőmérséklet-grafikon megjelenítése a gombok feletti területen. |
 | `show_graph_target` | Nem | `false` | Célhőmérséklet szaggatott vonalainak megjelenítése a grafikonon (`off` módban rejtett; ha kívül esik a tartományon, a szélére rögzül). |
-| `show_graph_ventilation` | Nem | `false` | Visszamenőleges szellőztetési időszakok jelölése halvány kékeszöld függőleges sávokkal a grafikonon. |
+| `show_graph_ventilation` | Nem | `false` | Visszamenőleges szellőztetési időszakok jelölése a grafikonon. |
+| `graph_ventilation_style` | Nem | `"gradient"` | A szellőztetés-jelölés stílusa: `"gradient"` (lágy szélű, fentről halványuló kék pára), `"bar"` (vékony alsó státuszcsík), `"hatched"` (átlós vonalkázás), `"line"` (a görbe színe vált kékre). |
 | `graph_hours` | Nem | `12` | Hány óra előzményét rajzolja ki a grafikon (6–8 órás ablakban is részletes). |
 | `graph_entity` | Nem | `entity` | Opcionálisan külön `sensor.*` entitás a grafikonhoz (ajánlott, ha a `climate.*` helyett közvetlenül a szoba hőmérőjét adnád meg). |
 | `graph_opacity` | Nem | `0.35` | A grafikon vonalának átlátszósága (0.0 – 1.0); a vonal alatti kitöltés ennek finom, halvány aránya (~25%). |
@@ -190,11 +192,19 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.6.2`
+* **Újdonság:** 4 választható stílus a visszamenőleges szellőztetés-jelöléshez (`graph_ventilation_style`):
+  * `"gradient"` *(alapértelmezett)* – lágy, vízszintesen elmosott szélű (`feGaussianBlur`), fentről lefelé halványuló kék pára.
+  * `"bar"` – vékony, lekerekített alsó státuszcsík (timeline) a gombok felett.
+  * `"hatched"` – átlátszó, átlós vonalkázás (sraffozás).
+  * `"line"` – maga a hőmérséklet-görbe vált kékre a szellőztetés időszakaiban.
+* **Javítás:** A `history/period` API hívásból eltávolítva a `minimal_response`/`no_attributes` paraméterek, valamint robusztusabb lett a sorozatkeresés (`findSeries`), így az attribútumok (`preset_mode: 'ventilation'`) megbízhatóan visszatérnek.
+
 ### `v1.6.1`
 * **Újdonság:** Célhőmérséklet-vonalak a háttérgrafikonon (`show_graph_target: true`): `heat`/`cool` módban egy-egy szaggatott vonal, `heat_cool` (Auto) módban alsó-felső határ és halvány komfortzóna sáv (`off` módban rejtett). A látható hőmérséklet-tartományon kívül eső célhőfok a grafikon alsó/felső szélére rögzül.
 * **Újdonság:** Pontosabb grafikon-simítás: a görbe a vödrözés során megőrzi a teljes idősor valódi minimumát és maximumát, így a görbe érintése pontosan illeszkedik a célhőmérséklet-vonalakhoz.
 * **Újdonság:** Nyitott ablak / szellőztetés élő vizuális jelzése a kártyán: aktív `triggered_openings` vagy `Szellőztetés` preset esetén szaggatott kék keret (`#4fc3f7`) és ablakikon-badge jelenik meg a fejlécben.
-* **Újdonság:** Visszamenőleges szellőztetési sávok a grafikonon (`show_graph_ventilation: true`): egyetlen összevont `history/period` lekéréssel halvány kékeszöld függőleges sávként jeleníti meg a múltbeli szellőztetéseket.
+* **Újdonság:** Visszamenőleges szellőztetési sávok a grafikonon (`show_graph_ventilation: true`): egyetlen összevont `history/period` lekéréssel jeleníti meg a múltbeli szellőztetéseket.
 
 ### `v1.6.0`
 * **Újdonság:** Opcionális, háttérbe simuló SVG hőmérséklet-grafikon (`show_graph: true`) a gombok feletti területen:
