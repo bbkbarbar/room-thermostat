@@ -1,6 +1,6 @@
 # Room Thermostat for Home Assistant
 
-Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flow + Options Flow)** konfigurálható fűtés/hűtés termosztát integráció, amely kifejezetten `switch` vagy `input_boolean` alapú vezérléshez készült (például split klímák hőmérséklet-trükkel történő kapcsolgatásához), **saját, beépített Lovelace kártyával**.
+Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flow + Options Flow)** konfigurálható fűtés/hűtés termosztát integráció, amely kifejezetten `switch` vagy `input_boolean` alapú vezérléshez készült (például split klímák hőmérséklet-trükkel történő kapcsolgatásához, vagy csak fűtést igénylő helyiségekhez), **saját, beépített Lovelace kártyával**.
 
 ![Room Thermostat Card – Auto mód](images/card_auto.png)
 
@@ -8,10 +8,11 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 
 ## Főbb funkciók
 
-* **Csak 4 üzemmód a UI-on:** `Ki` (`off`), `Fűtés` (`heat`), `Hűtés` (`cool`), `Auto` (`heat_cool`) – nincs felesleges dupla módválasztó a termosztát kártyákon.
+* **Szobánként választható üzemmódok:** `Ki` (`off`) mindig aktív, mellé opcionálisan választható a `Fűtés` (`heat`), `Hűtés` (`cool`) és `Auto` (`heat_cool`) – **legalább 1 opcionális mód kötelező** (összesen minimum 2 mód). Így csak fűtéses helyiségekhez (pl. `off` + `heat`) is ideális.
 * **Beépített egyedi Lovelace kártya (`custom:room-thermostat-card`):**
   * Automatikusan regisztrálódik (nem kell kézzel az erőforrásokhoz adni).
   * Követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással).
+  * Dinamikusan csak az engedélyezett üzemmód-gombokat és preseteket jeleníti meg.
   * **`card_mod` nélkül, beépítetten színezi** a kártya hátterét és keretét fűtésnél (narancs) és hűtésnél (kék) – opcionálisan felülírható színekkel.
   * **Skálázható tipográfia és vezérlők:** globális `font_scale`, valamint külön `title_size`, `sensor_size`, `temp_size` és `arrow_size` beállítási lehetőség.
   * **Opcionális háttérbe simuló hőmérséklet-grafikon:**
@@ -19,7 +20,6 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
     * **Célhőmérséklet-vonalak (`show_graph_target: true`):** szaggatott jelölés `heat`/`cool` módban, valamint alsó-felső határ és komfortzóna `heat_cool` (Auto) módban (`off` módban rejtett).
     * **Visszamenőleges szellőztetési jelölés (`show_graph_ventilation: true`):** egyetlen összevont előzmény-lekéréssel mutatja a múltbeli szellőztetéseket, **4 választható vizuális stílussal** (`graph_ventilation_style`: `gradient`, `bar`, `hatched`, `line`).
   * **Nyitott ablak / szellőztetés élő jelzése:** aktív nyílászáró-érzékelés (`triggered_openings`) vagy `Szellőztetés` preset esetén szaggatott kék keret és fejléc ablakikon-badge.
-  * Dinamikus preset sor: csak az adott szobában engedélyezett preseteket jeleníti meg.
 * **Dinamikus célhőfok-kezelés:**
   * **Auto (`heat_cool`)** módban két célhőmérsékletet (fűtési és hűtési határ) kezel.
   * **Fűtés (`heat`)** és **Hűtés (`cool`)** módban csak egyetlen célhőmérsékletet jelenít meg.
@@ -36,6 +36,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * Külön beállítható az esti `Éjszaka` mód kezdete **munkanap előtti** és **hétvége/szabadnap előtti** estékre (`night_start_time_workday`, `night_start_time_weekend`).
   * Külön beállítható a reggeli `Normál` módra való visszaállás **munkanapra** és **hétvégére/szabadnapra** (`night_end_time_workday`, `night_end_time_weekend`).
   * Opcionális `weekend_sensor` (ma) és `next_day_weekend_sensor` (holnap) `binary_sensor` támogatás ünnepnapokhoz, szabadságokhoz – hiányukban a naptári szombat–vasárnapot használja.
+  * **OFF állapotban is átváltja a presetet:** az ütemező a `hvac_mode`-tól függetlenül vált a `Normál` és az `Éjszaka` preset között, így ha egy külső automatizmus reggel kapcsolja be a termosztátot, az már a megfelelő presetben és célhőfokon indul.
   * Csak `Normál` módból vált `Éjszaka` módra, illetve csak `Éjszaka` módból áll vissza `Normál` módra (nem írja felül pl. a `Távol` vagy `Eco` módot).
 * **Nyílászáró-figyelés ablakonként / ajtónként (ha a `Szellőztetés` preset engedélyezve van):**
   * Egy vagy több `binary_sensor` megadása **külön nyitási** (hány perc után váltson `Szellőztetés` módra) és **zárási** (hány perc után álljon vissza) késleltetéssel.
@@ -60,7 +61,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 1. Menj a **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása** menübe.
 2. Keresd ki a **Room Thermostat** integrációt.
 3. Kövesd a több lépéses varázslót:
-   * **Alapbeállítások:** termosztát neve, hőmérséklet- és (opcionális) páratartalom-szenzor, fűtés/hűtés kapcsolók (`switch` vagy `input_boolean`), min/max hőmérséklet, `cold_tolerance`, `hot_tolerance`, `min_cycle_duration`, **engedélyezett presetek**.
+   * **Alapbeállítások:** termosztát neve, hőmérséklet- és (opcionális) páratartalom-szenzor, fűtés/hűtés kapcsolók (`switch` vagy `input_boolean`), min/max hőmérséklet, `cold_tolerance`, `hot_tolerance`, `min_cycle_duration`, **engedélyezett üzemmódok** (`off` + legalább 1 mód) és **engedélyezett presetek**.
    * **Preset hőmérsékletek:** csak az engedélyezett presetekhez kér be külön fűtési és hűtési értéket (ha egyik sincs bejelölve, a lépést átugorja).
    * **Éjszakai mód ütemezése (csak ha az `Éjszaka` engedélyezve van):** engedélyezés, mai/holnapi hétvégi `binary_sensor` kiválasztása, külön esti indulási és reggeli visszaállási időpontok.
    * **Nyílászárók (csak ha a `Szellőztetés` engedélyezve van):** adj hozzá egy vagy több ablak/ajtó `binary_sensor`-t külön nyitási és zárási késleltetéssel.
@@ -173,8 +174,8 @@ sensors:
 | **`heat_cool` (Auto)** | Mindkét határértéket figyeli; ha az egyik kapcsoló bekapcsol, biztosítja, hogy a másik ki legyen kapcsolva. |
 | **`Normál` preset** | Az UI-on módosított célhőfokokat elmenti, és újraindítás után is visszaállítja. |
 | **Egyéb presetek** | Aktiváláskor mindig a Config/Options Flow-ban megadott fix értékeket veszik fel. |
-| **Éjszakai ütemezés (este)** | A *holnapi* nap típusa alapján `night_start_time_workday` vagy `night_start_time_weekend` időpontban `Normál` → `Éjszaka`. |
-| **Éjszakai ütemezés (reggel)** | A *mai* nap típusa alapján `night_end_time_workday` vagy `night_end_time_weekend` időpontban `Éjszaka` → `Normál`. |
+| **Éjszakai ütemezés (este)** | A *holnapi* nap típusa alapján `night_start_time_workday` vagy `night_start_time_weekend` időpontban `Normál` → `Éjszaka` (`off` módban is). |
+| **Éjszakai ütemezés (reggel)** | A *mai* nap típusa alapján `night_end_time_workday` vagy `night_end_time_weekend` időpontban `Éjszaka` → `Normál` (`off` módban is). |
 | **Ablak/ajtó nyitva** | A megadott *nyitási késleltetés* letelte után elmenti az aktuális presetet, és átvált `Szellőztetés` módra. |
 | **Minden ablak zárva** | A megadott *zárási késleltetés* letelte után visszaáll a szellőztetés előtti presetre (ha közben nem történt kézi váltás). |
 
@@ -183,6 +184,7 @@ sensors:
 ## Extra entitás-attribútumok
 
 Az integráció az alábbi hasznos attribútumokat publikálja automatizálásokhoz és diagnosztikához:
+* `enabled_hvac_modes`: Az adott termosztáton engedélyezett üzemmódok listája (`off` + kiválasztott módok).
 * `enabled_presets`: Az adott termosztáton aktív presetek listája.
 * `saved_none_low`: A `Normál` preset mentett fűtési célhőfoka.
 * `saved_none_high`: A `Normál` preset mentett hűtési célhőfoka.
@@ -197,6 +199,15 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v1.7.0`
+* **Újdonság:** Szobánként választható, opcionális üzemmódok (`enabled_hvac_modes`) a Config Flow és Options Flow alapbeállításai között:
+  * A `Ki` (`off`) üzemmód mindig aktív, a `Fűtés` (`heat`), `Hűtés` (`cool`) és `Auto` (`heat_cool`) módok külön-külön ki/be kapcsolhatók.
+  * Kötelező legalább 1 opcionális módot kiválasztani az `off` mellett (összesen minimum 2 mód).
+  * A `room-thermostat-card` módsorában dinamikusan csak az engedélyezett gombok jelennek meg, így a csak fűtést vezérlő helyiségekben (`off` + `heat`) csak ez a két gomb látszik.
+  * Biztonságos visszaállás `off` módra, ha egy korábban aktív üzemmódot utólag kikapcsolnak; okosabb `async_turn_on()` kezelés (`heat_cool` → `heat` → `cool` sorrendben).
+* **Újdonság:** Új diagnosztikai attribútum: `enabled_hvac_modes`.
+* **Dokumentáció:** Teljes `README.md` frissítve a kártya előnézeti képeivel (`images/card_auto.png`, `images/card_heating.png`, `images/card_ventilation.png`), valamint magyar (`hu.json`) és angol (`en.json`) fordítások aktualizálva.
 
 ### `v1.6.2`
 * **Újdonság:** 4 választható stílus a visszamenőleges szellőztetés-jelöléshez (`graph_ventilation_style`):

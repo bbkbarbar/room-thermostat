@@ -11,6 +11,7 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
 
 from .const import (
+    ALL_OPTIONAL_HVAC_MODES,
     ALL_OPTIONAL_PRESETS,
     CONF_AWAY_COOL_TEMP,
     CONF_AWAY_HEAT_TEMP,
@@ -18,6 +19,7 @@ from .const import (
     CONF_COOLER,
     CONF_ECO_COOL_TEMP,
     CONF_ECO_HEAT_TEMP,
+    CONF_ENABLED_HVAC_MODES,
     CONF_ENABLED_PRESETS,
     CONF_HEATER,
     CONF_HOT_TOLERANCE,
@@ -70,6 +72,12 @@ PRESET_LABELS = {
     PRESET_AWAY: "Távol",
     PRESET_VENTILATION: "Szellőztetés",
     PRESET_NIGHT: "Éjszaka",
+}
+
+HVAC_MODE_LABELS = {
+    "heat": "Fűtés (heat)",
+    "cool": "Hűtés (cool)",
+    "heat_cool": "Auto (heat_cool)",
 }
 
 
@@ -147,6 +155,21 @@ def _build_base_schema(defaults: dict[str, Any]) -> vol.Schema:
                 CONF_MIN_CYCLE_DURATION, DEFAULT_MIN_CYCLE_DURATION
             ),
         ): vol.Coerce(int),
+        vol.Required(
+            CONF_ENABLED_HVAC_MODES,
+            default=defaults.get(
+                CONF_ENABLED_HVAC_MODES, list(ALL_OPTIONAL_HVAC_MODES)
+            ),
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    {"value": m, "label": HVAC_MODE_LABELS[m]}
+                    for m in ALL_OPTIONAL_HVAC_MODES
+                ],
+                multiple=True,
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        ),
         vol.Optional(
             CONF_ENABLED_PRESETS,
             default=defaults.get(CONF_ENABLED_PRESETS, list(ALL_OPTIONAL_PRESETS)),
@@ -352,22 +375,27 @@ class RoomThermostatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            cleaned = _clean_optional_keys(
-                user_input,
-                [CONF_HUMIDITY_SENSOR, CONF_HEATER, CONF_COOLER],
-            )
-            self._data.update(cleaned)
-            enabled = self._data.get(CONF_ENABLED_PRESETS, [])
-            if enabled:
-                return await self.async_step_presets()
-            return self.async_create_entry(
-                title=self._data[CONF_NAME], data=self._data
-            )
+            if not user_input.get(CONF_ENABLED_HVAC_MODES):
+                errors[CONF_ENABLED_HVAC_MODES] = "min_one_hvac_mode"
+            else:
+                cleaned = _clean_optional_keys(
+                    user_input,
+                    [CONF_HUMIDITY_SENSOR, CONF_HEATER, CONF_COOLER],
+                )
+                self._data.update(cleaned)
+                enabled = self._data.get(CONF_ENABLED_PRESETS, [])
+                if enabled:
+                    return await self.async_step_presets()
+                return self.async_create_entry(
+                    title=self._data[CONF_NAME], data=self._data
+                )
 
         return self.async_show_form(
             step_id="user",
             data_schema=_build_base_schema(self._data),
+            errors=errors,
         )
 
     async def async_step_presets(
@@ -438,20 +466,25 @@ class RoomThermostatOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            cleaned = _clean_optional_keys(
-                user_input,
-                [CONF_HUMIDITY_SENSOR, CONF_HEATER, CONF_COOLER],
-            )
-            self._data.update(cleaned)
-            enabled = self._data.get(CONF_ENABLED_PRESETS, [])
-            if enabled:
-                return await self.async_step_presets()
-            return self.async_create_entry(title="", data=self._data)
+            if not user_input.get(CONF_ENABLED_HVAC_MODES):
+                errors[CONF_ENABLED_HVAC_MODES] = "min_one_hvac_mode"
+            else:
+                cleaned = _clean_optional_keys(
+                    user_input,
+                    [CONF_HUMIDITY_SENSOR, CONF_HEATER, CONF_COOLER],
+                )
+                self._data.update(cleaned)
+                enabled = self._data.get(CONF_ENABLED_PRESETS, [])
+                if enabled:
+                    return await self.async_step_presets()
+                return self.async_create_entry(title="", data=self._data)
 
         return self.async_show_form(
             step_id="init",
             data_schema=_build_base_schema(self._data),
+            errors=errors,
         )
 
     async def async_step_presets(

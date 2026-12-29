@@ -40,6 +40,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ALL_OPTIONAL_HVAC_MODES,
     ALL_OPTIONAL_PRESETS,
     CONF_AWAY_COOL_TEMP,
     CONF_AWAY_HEAT_TEMP,
@@ -47,6 +48,7 @@ from .const import (
     CONF_COOLER,
     CONF_ECO_COOL_TEMP,
     CONF_ECO_HEAT_TEMP,
+    CONF_ENABLED_HVAC_MODES,
     CONF_ENABLED_PRESETS,
     CONF_HEATER,
     CONF_HOT_TOLERANCE,
@@ -125,12 +127,6 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
     _attr_should_poll = False
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.1
-    _attr_hvac_modes = [
-        HVACMode.OFF,
-        HVACMode.HEAT,
-        HVACMode.COOL,
-        HVACMode.HEAT_COOL,
-    ]
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
@@ -163,6 +159,17 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self._min_cycle_duration: int = int(
             _get_cfg(data, options, CONF_MIN_CYCLE_DURATION, DEFAULT_MIN_CYCLE_DURATION)
         )
+
+        # Dinamikus HVAC módok (OFF mindig aktív)
+        enabled_modes_opt = _get_cfg(
+            data, options, CONF_ENABLED_HVAC_MODES, list(ALL_OPTIONAL_HVAC_MODES)
+        )
+        optional_modes = [
+            HVACMode(m) for m in (enabled_modes_opt or []) if m in ALL_OPTIONAL_HVAC_MODES
+        ]
+        if not optional_modes:
+            optional_modes = [HVACMode(m) for m in ALL_OPTIONAL_HVAC_MODES]
+        self._attr_hvac_modes: list[HVACMode] = [HVACMode.OFF] + optional_modes
 
         enabled_opt = _get_cfg(
             data, options, CONF_ENABLED_PRESETS, list(ALL_OPTIONAL_PRESETS)
@@ -337,6 +344,7 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
 
         attrs: dict[str, Any] = {
             "enabled_presets": list(self._enabled_presets),
+            "enabled_hvac_modes": [m.value for m in self._attr_hvac_modes],
             "saved_none_low": self._saved_none_low,
             "saved_none_high": self._saved_none_high,
             "preset_before_ventilation": self._preset_before_ventilation,
@@ -377,13 +385,10 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
 
         old_state = await self.async_get_last_state()
         if old_state is not None:
-            if old_state.state in (
-                HVACMode.OFF,
-                HVACMode.HEAT,
-                HVACMode.COOL,
-                HVACMode.HEAT_COOL,
-            ):
+            if old_state.state in [m.value for m in self._attr_hvac_modes]:
                 self._hvac_mode = HVACMode(old_state.state)
+            else:
+                self._hvac_mode = HVACMode.OFF
 
             attrs = old_state.attributes
             if attrs.get("saved_none_low") is not None:
@@ -631,6 +636,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self.async_write_ha_state()
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        if hvac_mode not in self._attr_hvac_modes:
+            return
         self._hvac_mode = hvac_mode
         await self._async_control_hvac(force=True)
         self.async_write_ha_state()
@@ -664,7 +671,12 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self.async_write_ha_state()
 
     async def async_turn_on(self) -> None:
-        await self.async_set_hvac_mode(HVACMode.HEAT_COOL)
+        if HVACMode.HEAT_COOL in self._attr_hvac_modes:
+            await self.async_set_hvac_mode(HVACMode.HEAT_COOL)
+        elif HVACMode.HEAT in self._attr_hvac_modes:
+            await self.async_set_hvac_mode(HVACMode.HEAT)
+        elif HVACMode.COOL in self._attr_hvac_modes:
+            await self.async_set_hvac_mode(HVACMode.COOL)
 
     async def async_turn_off(self) -> None:
         await self.async_set_hvac_mode(HVACMode.OFF)

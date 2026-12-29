@@ -13,6 +13,8 @@ CONF_COLD_TOLERANCE = "cold_tolerance"
 CONF_HOT_TOLERANCE = "hot_tolerance"
 CONF_MIN_CYCLE_DURATION = "min_cycle_duration"
 CONF_ENABLED_PRESETS = "enabled_presets"
+CONF_ENABLED_HVAC_MODES = "enabled_hvac_modes"
+ALL_OPTIONAL_HVAC_MODES = ["heat", "cool", "heat_cool"]
 
 # Preset nevek
 PRESET_NONE = "none"

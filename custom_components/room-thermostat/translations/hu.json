@@ -1,9 +1,12 @@
 {
   "config": {
+    "error": {
+      "min_one_hvac_mode": "Az 'off' mellett legalább egy további üzemmódot ki kell választani (összesen minimum 2)."
+    },
     "step": {
       "user": {
         "title": "Szoba termosztát – Alapbeállítások",
-        "description": "Add meg a szoba hőmérőjét, a fűtés/hűtés vezérlő kapcsolóit, a szabályozási paramétereket és az ebben a szobában használni kívánt preseteket.",
+        "description": "Add meg a szoba hőmérőjét, a fűtés/hűtés vezérlő kapcsolóit, a szabályozási paramétereket, az üzemmódokat és az ebben a szobában használni kívánt preseteket.",
         "data": {
           "name": "Termosztát neve",
           "target_sensor": "Szoba hőmérséklet-szenzora",
@@ -15,6 +18,7 @@
           "cold_tolerance": "Hideg tolerancia (°C)",
           "hot_tolerance": "Meleg tolerancia (°C)",
           "min_cycle_duration": "Minimális ciklusidő (mp)",
+          "enabled_hvac_modes": "Engedélyezett üzemmódok",
           "enabled_presets": "Engedélyezett presetek"
         },
         "data_description": {
@@ -28,6 +32,7 @@
           "cold_tolerance": "Ennyivel a célhőfok alatt kapcsol be a fűtés (és kapcsol ki a hűtés). Lépésköz: 0.1 °C.",
           "hot_tolerance": "Ennyivel a célhőfok felett kapcsol ki a fűtés (és kapcsol be a hűtés). Lépésköz: 0.1 °C.",
           "min_cycle_duration": "Ennyi másodpercnek kell eltelnie két kapcsolás között (kompresszorvédelem).",
+          "enabled_hvac_modes": "A 'Ki' (off) mód mindig aktív. A többi közül legalább egyet kötelező kiválasztani.",
           "enabled_presets": "A 'Normál' preset mindig aktív. A többi közül csak azok jelennek meg a kártyán és a varázslóban, amelyeket itt bejelölsz."
         }
       },
@@ -96,10 +101,13 @@
     }
   },
   "options": {
+    "error": {
+      "min_one_hvac_mode": "Az 'off' mellett legalább egy további üzemmódot ki kell választani (összesen minimum 2)."
+    },
     "step": {
       "init": {
         "title": "Termosztát beállításai",
-        "description": "A szoba hőmérőjének, kapcsolóinak, toleranciáinak és engedélyezett presetjeinek módosítása.",
+        "description": "A szoba hőmérőjének, kapcsolóinak, toleranciáinak, üzemmódjainak és engedélyezett presetjeinek módosítása.",
         "data": {
           "name": "Termosztát neve",
           "target_sensor": "Szoba hőmérséklet-szenzora",
@@ -111,6 +119,7 @@
           "cold_tolerance": "Hideg tolerancia (°C)",
           "hot_tolerance": "Meleg tolerancia (°C)",
           "min_cycle_duration": "Minimális ciklusidő (mp)",
+          "enabled_hvac_modes": "Engedélyezett üzemmódok",
           "enabled_presets": "Engedélyezett presetek"
         },
         "data_description": {
@@ -124,6 +133,7 @@
           "cold_tolerance": "Ennyivel a célhőfok alatt kapcsol be a fűtés (és kapcsol ki a hűtés). Lépésköz: 0.1 °C.",
           "hot_tolerance": "Ennyivel a célhőfok felett kapcsol ki a fűtés (és kapcsol be a hűtés). Lépésköz: 0.1 °C.",
           "min_cycle_duration": "Ennyi másodpercnek kell eltelnie két kapcsolás között (kompresszorvédelem).",
+          "enabled_hvac_modes": "A 'Ki' (off) mód mindig aktív. A többi közül legalább egyet kötelező kiválasztani.",
           "enabled_presets": "A 'Normál' preset mindig aktív. A többi közül csak azok jelennek meg a kártyán és a varázslóban, amelyeket itt bejelölsz."
         }
       },
