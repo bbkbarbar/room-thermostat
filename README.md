@@ -11,7 +11,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 * **Szobánként választható üzemmódok:** `Ki` (`off`) mindig aktív, mellé opcionálisan választható a `Fűtés` (`heat`), `Hűtés` (`cool`) és `Auto` (`heat_cool`) – **legalább 1 opcionális mód kötelező** (összesen minimum 2 mód). Így csak fűtéses helyiségekhez (pl. `off` + `heat`) is ideális.
 * **Beépített egyedi Lovelace kártya (`custom:room-thermostat-card`):**
   * Automatikusan regisztrálódik (nem kell kézzel az erőforrásokhoz adni).
-  * **Vizuális kártyaszerkesztő (`getConfigElement()` + `getStubConfig()`):** a főbb beállítások (entitás, név, ikon, `force_row`, méretezés, grafikon-opciók, színek) közvetlenül a Dashboard UI-ban is szerkeszthetők, a YAML nézet szinkronban marad.
+  * **Vizuális kártyaszerkesztő (`getConfigElement()` + `getStubConfig()`):** a főbb beállítások (entitás, név, ikon, `force_row`, méretezés, grafikon-opciók, páratartalom-grafikon színválasztó, színek) közvetlenül a Dashboard UI-ban is szerkeszthetők, a YAML nézet szinkronban marad.
   * Követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással).
   * Dinamikusan csak az engedélyezett üzemmód-gombokat és preseteket jeleníti meg.
   * **`card_mod` nélkül, beépítetten színezi** a kártya hátterét és keretét fűtésnél (narancs) és hűtésnél (kék) – opcionálisan felülírható színekkel.
@@ -19,6 +19,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * **Adaptív és kényszeríthető sor-elrendezés (`force_row`):** egyetlen hőmérséklet-vezérlőnél (`heat` / `cool`) már `260px` konténerszélességtől egymás mellé teszi a szenzorokat és a vezérlőket (dupla `heat_cool` vezérlőnél `340px`-től), és igény szerint `true`/`false` értékkel kézzel is felülbírálható.
   * **Opcionális háttérbe simuló hőmérséklet-grafikon:**
     * Simított, lekerekített SVG görbe a gombok feletti terület mögött (`show_graph: true`), 5 perces cache-eléssel és kíméletes kliensoldali rajzolással (a valódi minimum/maximum értékek megőrzésével).
+    * **Opcionális páratartalom-grafikon (`show_graph_humidity: true`):** csak akkor jelenik meg, ha az adott termosztáthoz van páratartalom-szenzor (`humidity_sensor` vagy `%`/páratartalom extra szenzor); saját, testreszabható színnel (`graph_humidity_color`, alapértelmezett `#00bcd4`).
     * **Célhőmérséklet-vonalak (`show_graph_target: true`):** szaggatott jelölés `heat`/`cool` módban, valamint alsó-felső határ és komfortzóna `heat_cool` (Auto) módban (`off` módban rejtett).
     * **Visszamenőleges szellőztetési jelölés (`show_graph_ventilation: true`):** egyetlen összevont előzmény-lekéréssel mutatja a múltbeli szellőztetéseket, **4 választható vizuális stílussal** (`graph_ventilation_style`: `gradient`, `bar`, `hatched`, `line`).
   * **Nyitott ablak / szellőztetés élő jelzése:** aktív nyílászáró-érzékelés (`triggered_openings`) vagy `Szellőztetés` preset esetén szaggatott kék keret és fejléc ablakikon-badge.
@@ -118,6 +119,8 @@ arrow_size: 34px
 show_graph: true
 show_graph_target: true
 show_graph_ventilation: true
+show_graph_humidity: true
+graph_humidity_color: "#00bcd4"
 graph_ventilation_style: gradient # gradient | bar | hatched | line
 graph_hours: 8
 graph_entity: sensor.nappali_homerseklet
@@ -158,9 +161,11 @@ sensors:
 | `show_graph` | Nem | `false` | Háttérbe simuló, simított hőmérséklet-grafikon megjelenítése a gombok feletti területen. |
 | `show_graph_target` | Nem | `false` | Célhőmérséklet szaggatott vonalainak megjelenítése a grafikonon (`off` módban rejtett; ha kívül esik a tartományon, a szélére rögzül). |
 | `show_graph_ventilation` | Nem | `false` | Visszamenőleges szellőztetési időszakok jelölése a grafikonon. |
+| `show_graph_humidity` | Nem | `false` | Opcionális páratartalom-grafikon a háttérben (csak ha van páratartalom-szenzor a termosztáthoz/kártyához). |
+| `graph_humidity_color` | Nem | `"#00bcd4"` | A páratartalom-grafikon vonal- és kitöltésszíne (HEX vagy CSS szín). |
 | `graph_ventilation_style` | Nem | `"gradient"` | A szellőztetés-jelölés stílusa: `"gradient"` (lágy szélű, fentről halványuló kék pára), `"bar"` (vékony alsó státuszcsík), `"hatched"` (átlós vonalkázás), `"line"` (a görbe színe vált kékre). |
 | `graph_hours` | Nem | `12` | Hány óra előzményét rajzolja ki a grafikon (6–8 órás ablakban is részletes). |
-| `graph_entity` | Nem | `entity` | Opcionálisan külön `sensor.*` entitás a grafikonhoz (ajánlott, ha a `climate.*` helyett közvetlenül a szoba hőmérőjét adnád meg). |
+| `graph_entity` | Nem | `entity` | Opcionális külön `sensor.*` entitás a grafikonhoz (ajánlott, ha a `climate.*` helyett közvetlenül a szoba hőmérőjét adnád meg). |
 | `graph_opacity` | Nem | `0.35` | A grafikon vonalának átlátszósága (0.0 – 1.0); a vonal alatti kitöltés ennek finom, halvány aránya (~25%). |
 | `graph_color` | Nem | *automatikus* | Egyedi vonal- és kitöltésszín (pl. `"#ff9800"`). Üresen hagyva az állapot/mód szerint színez (fűtés: narancs, hűtés: kék, egyéb: téma szövegszín). |
 | `sensors` | Nem | `[]` | Extra infósorok listája (`name` vagy `label`, `entity`, opcionális `unit_precision` és `format`). |
@@ -206,6 +211,10 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v1.8.1`
+* **Újdonság:** Opcionális páratartalom-grafikon (`show_graph_humidity`) a háttérgrafikonon, amely csak akkor rajzolódik ki, ha a termosztáthoz/kártyához tartozik páratartalom-szenzor.
+* **Újdonság:** Testreszabható páratartalom-grafikon szín (`graph_humidity_color`, alapértelmezett `#00bcd4`), színválasztóval és HEX-mezővel a vizuális kártyaszerkesztőben.
 
 ### `v1.8.0`
 * **Újdonság:** Beépített vizuális kártyaszerkesztő (`<room-thermostat-card-editor>`, `getConfigElement()` és `getStubConfig()`) a Dashboard UI-ból történő kényelmes beállításhoz.
