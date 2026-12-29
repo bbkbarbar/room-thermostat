@@ -41,29 +41,62 @@
       "presets": {
         "title": "Preset Temperatures",
         "description": "Set the fixed target temperatures for the enabled presets. Only values needed for the selected modes are shown. The 'Normal' preset always remembers the last set values.",
-        "data": {
-          "eco_heat_temp": "Eco – heating target (°C)",
-          "eco_cool_temp": "Eco – cooling target (°C)",
-          "away_heat_temp": "Away – heating target (°C)",
-          "away_cool_temp": "Away – cooling target (°C)",
-          "ventilation_heat_temp": "Ventilation – heating target (°C)",
-          "ventilation_cool_temp": "Ventilation – cooling target (°C)",
-          "night_heat_temp": "Night – heating target (°C)",
-          "night_cool_temp": "Night – cooling target (°C)",
-          "boost_heat_temp": "Boost – heating target (°C)",
-          "boost_cool_temp": "Boost – cooling target (°C)"
-        },
-        "data_description": {
-          "eco_heat_temp": "Heating threshold in Eco mode (used in both Auto and Heat modes).",
-          "eco_cool_temp": "Cooling threshold in Eco mode (used in both Auto and Cool modes).",
-          "away_heat_temp": "Heating threshold in Away mode.",
-          "away_cool_temp": "Cooling threshold in Away mode.",
-          "ventilation_heat_temp": "Heating threshold in Ventilation mode (e.g. a low value so it does not heat with open windows).",
-          "ventilation_cool_temp": "Cooling threshold in Ventilation mode (e.g. a high value so it does not cool with open windows).",
-          "night_heat_temp": "Heating threshold in Night mode.",
-          "night_cool_temp": "Cooling threshold in Night mode.",
-          "boost_heat_temp": "Heating threshold in Boost mode (for fast preheating).",
-          "boost_cool_temp": "Cooling threshold in Boost mode (for intensive cooling)."
+        "sections": {
+          "eco_section": {
+            "name": "Eco",
+            "data": {
+              "eco_heat_temp": "Heating target (°C)",
+              "eco_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "eco_heat_temp": "Heating threshold in Eco mode (used in both Auto and Heat modes).",
+              "eco_cool_temp": "Cooling threshold in Eco mode (used in both Auto and Cool modes)."
+            }
+          },
+          "away_section": {
+            "name": "Away",
+            "data": {
+              "away_heat_temp": "Heating target (°C)",
+              "away_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "away_heat_temp": "Heating threshold in Away mode.",
+              "away_cool_temp": "Cooling threshold in Away mode."
+            }
+          },
+          "ventilation_section": {
+            "name": "Ventilation",
+            "data": {
+              "ventilation_heat_temp": "Heating target (°C)",
+              "ventilation_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "ventilation_heat_temp": "Heating threshold in Ventilation mode (e.g. a low value so it does not heat with open windows).",
+              "ventilation_cool_temp": "Cooling threshold in Ventilation mode (e.g. a high value so it does not cool with open windows)."
+            }
+          },
+          "night_section": {
+            "name": "Night",
+            "data": {
+              "night_heat_temp": "Heating target (°C)",
+              "night_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "night_heat_temp": "Heating threshold in Night mode.",
+              "night_cool_temp": "Cooling threshold in Night mode."
+            }
+          },
+          "boost_section": {
+            "name": "Boost",
+            "data": {
+              "boost_heat_temp": "Heating target (°C)",
+              "boost_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "boost_heat_temp": "Heating threshold in Boost mode (for fast preheating).",
+              "boost_cool_temp": "Cooling threshold in Boost mode (for intensive cooling)."
+            }
+          }
         }
       },
       "schedule": {
@@ -148,29 +181,62 @@
       "presets": {
         "title": "Preset Temperatures",
         "description": "Set the fixed target temperatures for the enabled presets. Only values needed for the selected modes are shown.",
-        "data": {
-          "eco_heat_temp": "Eco – heating target (°C)",
-          "eco_cool_temp": "Eco – cooling target (°C)",
-          "away_heat_temp": "Away – heating target (°C)",
-          "away_cool_temp": "Away – cooling target (°C)",
-          "ventilation_heat_temp": "Ventilation – heating target (°C)",
-          "ventilation_cool_temp": "Ventilation – cooling target (°C)",
-          "night_heat_temp": "Night – heating target (°C)",
-          "night_cool_temp": "Night – cooling target (°C)",
-          "boost_heat_temp": "Boost – heating target (°C)",
-          "boost_cool_temp": "Boost – cooling target (°C)"
-        },
-        "data_description": {
-          "eco_heat_temp": "Heating threshold in Eco mode.",
-          "eco_cool_temp": "Cooling threshold in Eco mode.",
-          "away_heat_temp": "Heating threshold in Away mode.",
-          "away_cool_temp": "Cooling threshold in Away mode.",
-          "ventilation_heat_temp": "Heating threshold in Ventilation mode.",
-          "ventilation_cool_temp": "Cooling threshold in Ventilation mode.",
-          "night_heat_temp": "Heating threshold in Night mode.",
-          "night_cool_temp": "Cooling threshold in Night mode.",
-          "boost_heat_temp": "Heating threshold in Boost mode.",
-          "boost_cool_temp": "Cooling threshold in Boost mode."
+        "sections": {
+          "eco_section": {
+            "name": "Eco",
+            "data": {
+              "eco_heat_temp": "Heating target (°C)",
+              "eco_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "eco_heat_temp": "Heating threshold in Eco mode.",
+              "eco_cool_temp": "Cooling threshold in Eco mode."
+            }
+          },
+          "away_section": {
+            "name": "Away",
+            "data": {
+              "away_heat_temp": "Heating target (°C)",
+              "away_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "away_heat_temp": "Heating threshold in Away mode.",
+              "away_cool_temp": "Cooling threshold in Away mode."
+            }
+          },
+          "ventilation_section": {
+            "name": "Ventilation",
+            "data": {
+              "ventilation_heat_temp": "Heating target (°C)",
+              "ventilation_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "ventilation_heat_temp": "Heating threshold in Ventilation mode.",
+              "ventilation_cool_temp": "Cooling threshold in Ventilation mode."
+            }
+          },
+          "night_section": {
+            "name": "Night",
+            "data": {
+              "night_heat_temp": "Heating target (°C)",
+              "night_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "night_heat_temp": "Heating threshold in Night mode.",
+              "night_cool_temp": "Cooling threshold in Night mode."
+            }
+          },
+          "boost_section": {
+            "name": "Boost",
+            "data": {
+              "boost_heat_temp": "Heating target (°C)",
+              "boost_cool_temp": "Cooling target (°C)"
+            },
+            "data_description": {
+              "boost_heat_temp": "Heating threshold in Boost mode.",
+              "boost_cool_temp": "Cooling threshold in Boost mode."
+            }
+          }
         }
       },
       "schedule": {

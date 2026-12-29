@@ -220,6 +220,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.8.4`
+* **Javítás:** A config flow címkéinek / átláthatóságának javítása.
+
 ### `v1.8.3`
 * **Javítás:** A config flow javítása az abszolút páratartalom -szenzor mentén.
 * **Javítás:** Nyelvi fájl javítások

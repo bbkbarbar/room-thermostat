@@ -7,7 +7,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.data_entry_flow import FlowResult, section
 from homeassistant.helpers import selector
 
 from .const import (
@@ -103,6 +103,17 @@ def _clean_optional_keys(
         if not cleaned.get(key):
             cleaned[key] = None
     return cleaned
+
+
+def _flatten_preset_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Kilapítja a preset szekciókból érkező beágyazott szótárakat."""
+    flat: dict[str, Any] = {}
+    for key, val in user_input.items():
+        if isinstance(val, dict):
+            flat.update(val)
+        else:
+            flat[key] = val
+    return flat
 
 
 def _build_base_schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -216,89 +227,72 @@ def _build_presets_schema(
         )
     )
 
-    if PRESET_ECO in enabled:
+    def _add_preset_section(
+        section_key: str,
+        heat_key: str,
+        heat_default: float,
+        cool_key: str,
+        cool_default: float,
+    ) -> None:
+        sec_fields: dict[Any, Any] = {}
         if need_heat:
-            fields[
-                vol.Required(
-                    CONF_ECO_HEAT_TEMP,
-                    default=defaults.get(CONF_ECO_HEAT_TEMP, DEFAULT_ECO_HEAT_TEMP),
-                )
+            sec_fields[
+                vol.Required(heat_key, default=defaults.get(heat_key, heat_default))
             ] = num_sel
         if need_cool:
-            fields[
-                vol.Required(
-                    CONF_ECO_COOL_TEMP,
-                    default=defaults.get(CONF_ECO_COOL_TEMP, DEFAULT_ECO_COOL_TEMP),
-                )
+            sec_fields[
+                vol.Required(cool_key, default=defaults.get(cool_key, cool_default))
             ] = num_sel
+        if sec_fields:
+            fields[vol.Required(section_key)] = section(
+                vol.Schema(sec_fields),
+                {"collapsed": False},
+            )
+
+    if PRESET_ECO in enabled:
+        _add_preset_section(
+            "eco_section",
+            CONF_ECO_HEAT_TEMP,
+            DEFAULT_ECO_HEAT_TEMP,
+            CONF_ECO_COOL_TEMP,
+            DEFAULT_ECO_COOL_TEMP,
+        )
 
     if PRESET_AWAY in enabled:
-        if need_heat:
-            fields[
-                vol.Required(
-                    CONF_AWAY_HEAT_TEMP,
-                    default=defaults.get(CONF_AWAY_HEAT_TEMP, DEFAULT_AWAY_HEAT_TEMP),
-                )
-            ] = num_sel
-        if need_cool:
-            fields[
-                vol.Required(
-                    CONF_AWAY_COOL_TEMP,
-                    default=defaults.get(CONF_AWAY_COOL_TEMP, DEFAULT_AWAY_COOL_TEMP),
-                )
-            ] = num_sel
+        _add_preset_section(
+            "away_section",
+            CONF_AWAY_HEAT_TEMP,
+            DEFAULT_AWAY_HEAT_TEMP,
+            CONF_AWAY_COOL_TEMP,
+            DEFAULT_AWAY_COOL_TEMP,
+        )
 
     if PRESET_VENTILATION in enabled:
-        if need_heat:
-            fields[
-                vol.Required(
-                    CONF_VENTILATION_HEAT_TEMP,
-                    default=defaults.get(
-                        CONF_VENTILATION_HEAT_TEMP, DEFAULT_VENTILATION_HEAT_TEMP
-                    ),
-                )
-            ] = num_sel
-        if need_cool:
-            fields[
-                vol.Required(
-                    CONF_VENTILATION_COOL_TEMP,
-                    default=defaults.get(
-                        CONF_VENTILATION_COOL_TEMP, DEFAULT_VENTILATION_COOL_TEMP
-                    ),
-                )
-            ] = num_sel
+        _add_preset_section(
+            "ventilation_section",
+            CONF_VENTILATION_HEAT_TEMP,
+            DEFAULT_VENTILATION_HEAT_TEMP,
+            CONF_VENTILATION_COOL_TEMP,
+            DEFAULT_VENTILATION_COOL_TEMP,
+        )
 
     if PRESET_NIGHT in enabled:
-        if need_heat:
-            fields[
-                vol.Required(
-                    CONF_NIGHT_HEAT_TEMP,
-                    default=defaults.get(CONF_NIGHT_HEAT_TEMP, DEFAULT_NIGHT_HEAT_TEMP),
-                )
-            ] = num_sel
-        if need_cool:
-            fields[
-                vol.Required(
-                    CONF_NIGHT_COOL_TEMP,
-                    default=defaults.get(CONF_NIGHT_COOL_TEMP, DEFAULT_NIGHT_COOL_TEMP),
-                )
-            ] = num_sel
+        _add_preset_section(
+            "night_section",
+            CONF_NIGHT_HEAT_TEMP,
+            DEFAULT_NIGHT_HEAT_TEMP,
+            CONF_NIGHT_COOL_TEMP,
+            DEFAULT_NIGHT_COOL_TEMP,
+        )
 
     if PRESET_BOOST in enabled:
-        if need_heat:
-            fields[
-                vol.Required(
-                    CONF_BOOST_HEAT_TEMP,
-                    default=defaults.get(CONF_BOOST_HEAT_TEMP, DEFAULT_BOOST_HEAT_TEMP),
-                )
-            ] = num_sel
-        if need_cool:
-            fields[
-                vol.Required(
-                    CONF_BOOST_COOL_TEMP,
-                    default=defaults.get(CONF_BOOST_COOL_TEMP, DEFAULT_BOOST_COOL_TEMP),
-                )
-            ] = num_sel
+        _add_preset_section(
+            "boost_section",
+            CONF_BOOST_HEAT_TEMP,
+            DEFAULT_BOOST_HEAT_TEMP,
+            CONF_BOOST_COOL_TEMP,
+            DEFAULT_BOOST_COOL_TEMP,
+        )
 
     return vol.Schema(fields)
 
@@ -449,7 +443,7 @@ class RoomThermostatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             CONF_ENABLED_HVAC_MODES, list(ALL_OPTIONAL_HVAC_MODES)
         )
         if user_input is not None:
-            self._data.update(user_input)
+            self._data.update(_flatten_preset_input(user_input))
             if PRESET_NIGHT in enabled:
                 return await self.async_step_schedule()
             if PRESET_VENTILATION in enabled:
@@ -546,7 +540,7 @@ class RoomThermostatOptionsFlow(config_entries.OptionsFlow):
             CONF_ENABLED_HVAC_MODES, list(ALL_OPTIONAL_HVAC_MODES)
         )
         if user_input is not None:
-            self._data.update(user_input)
+            self._data.update(_flatten_preset_input(user_input))
             if PRESET_NIGHT in enabled:
                 return await self.async_step_schedule()
             if PRESET_VENTILATION in enabled:
