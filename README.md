@@ -232,3 +232,101 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 * **Újdonság:** Beépített vizuális kártyaszerkesztő (`<room-thermostat-card-editor>`, `getConfigElement()` és `getStubConfig()`) a Dashboard UI-ból történő kényelmes beállításhoz.
 * **Újdonság:** `force_row` (`auto` | `true` | `false`) kártyaopció a szenzorok és a hőmérséklet-vezérlők egymás melletti elrendezésének kézi felülbírálásához.
 * **Fejlesztés:** Az `auto` reszponzív `@container` küszöbök `260px`-re (egyetlen vezérlő) és `340px`-re (dupla `heat_cool` vezérlő) módosítva, szűkítés-barát `flex` arányokkal és feszesebb nyílgomb-paddinggal.
+
+### `v1.7.4`
+* **Újdonság:** Opcionálisan engedélyezhető **`Felfűt` (`boost`)** preset a Config Flow, Options Flow, a `climate.py`, a fordítások (`hu.json`, `en.json`) és a `room-thermostat-card` (`PRESET_META`, `mdi:heat-wave` ikon) támogatásával.
+
+### `v1.7.3`
+* **Fejlesztés:** A `páratartalom` sorra kattintva, a páratartalom sensor részletei nyílnak meg rögtön.
+
+### `v1.7.2`
+* **Javítás:** A grafikon színe `heat-cool` mód esetén zöld.
+
+### `v1.7.1`
+* **Fejlesztés:** A Config Flow és Options Flow `Preset hőmérsékletek` lépése dinamikusan csak azokat a célértékeket kéri be, amelyek a kiválasztott üzemmódokhoz szükségesek (pl. csak `off` + `heat` módban nem kéri be a hűtési célhőfokokat).
+* **Javítás:** A `translations/hu.json` fájlban a `presets` lépés kulcsai frissítve `*_low`/`*_high`-ról `*_heat_temp`/`*_cool_temp`-re, valamint a `translations/en.json` `presets` leírása is aktualizálva lett a dinamikusan megjelenő célhőfokokhoz.
+
+### `v1.7.0`
+* **Újdonság:** Szobánként választható, opcionális üzemmódok (`enabled_hvac_modes`) a Config Flow és Options Flow alapbeállításai között:
+  * A `Ki` (`off`) üzemmód mindig aktív, a `Fűtés` (`heat`), `Hűtés` (`cool`) és `Auto` (`heat_cool`) módok külön-külön ki/be kapcsolhatók.
+  * Kötelező legalább 1 opcionális módot kiválasztani az `off` mellett (összesen minimum 2 mód).
+  * A `room-thermostat-card` módsorában dinamikusan csak az engedélyezett gombok jelennek meg, így a csak fűtést vezérlő helyiségekben (`off` + `heat`) csak ez a két gomb látszik.
+  * Biztonságos visszaállás `off` módra, ha egy korábban aktív üzemmódot utólag kikapcsolnak; okosabb `async_turn_on()` kezelés (`heat_cool` → `heat` → `cool` sorrendben).
+* **Újdonság:** Új diagnosztikai attribútum: `enabled_hvac_modes`.
+* **Dokumentáció:** Teljes `README.md` frissítve a kártya előnézeti képeivel (`images/card_auto.png`, `images/card_heating.png`, `images/card_ventilation.png`), valamint magyar (`hu.json`) és angol (`en.json`) fordítások aktualizálva.
+
+### `v1.6.2`
+* **Újdonság:** 4 választható stílus a visszamenőleges szellőztetés-jelöléshez (`graph_ventilation_style`):
+  * `"gradient"` *(alapértelmezett)* – lágy, vízszintesen elmosott szélű (`feGaussianBlur`), fentről lefelé halványuló kék pára.
+  * `"bar"` – vékony, lekerekített alsó státuszcsík (timeline) a gombok felett.
+  * `"hatched"` – átlátszó, átlós vonalkázás (sraffozás).
+  * `"line"` – maga a hőmérséklet-görbe vált kékre a szellőztetés időszakaiban.
+* **Javítás:** A `history/period` API hívásból eltávolítva a `minimal_response`/`no_attributes` paraméterek, valamint robusztusabb lett a sorozatkeresés (`findSeries`), így az attribútumok (`preset_mode: 'ventilation'`) megbízhatóan visszatérnek.
+
+### `v1.6.1`
+* **Újdonság:** Célhőmérséklet-vonalak a háttérgrafikonon (`show_graph_target: true`): `heat`/`cool` módban egy-egy szaggatott vonal, `heat_cool` (Auto) módban alsó-felső határ és halvány komfortzóna sáv (`off` módban rejtett). A látható hőmérséklet-tartományon kívül eső célhőfok a grafikon alsó/felső szélére rögzül.
+* **Újdonság:** Pontosabb grafikon-simítás: a görbe a vödrözés során megőrzi a teljes idősor valódi minimumát és maximumát, így a görbe érintése pontosan illeszkedik a célhőmérséklet-vonalakhoz.
+* **Újdonság:** Nyitott ablak / szellőztetés élő vizuális jelzése a kártyán: aktív `triggered_openings` vagy `Szellőztetés` preset esetén szaggatott kék keret (`#4fc3f7`) és ablakikon-badge jelenik meg a fejlécben.
+* **Újdonság:** Visszamenőleges szellőztetési sávok a grafikonon (`show_graph_ventilation: true`): egyetlen összevont `history/period` lekéréssel jeleníti meg a múltbeli szellőztetéseket.
+
+### `v1.6.0`
+* **Újdonság:** Opcionális, háttérbe simuló SVG hőmérséklet-grafikon (`show_graph: true`) a gombok feletti területen:
+  * Sűrített időalapú simítással (max. 40 pont) és lekerekített Bézier-görbével a 0,1 °C-os szenzorzaj kiszűrésére (6–8 órás ablakban is jól követi a rövidebb fűtési ciklusokat).
+  * 5 perces cache-eléssel a `history/period` API hívásokra, így régi tableteken és nagyobb rendszereken is minimális az erőforrás-igénye.
+  * Visszafogott, halvány kitöltés a görbe alatt, hogy a vonal domináljon.
+  * Új YAML opciók: `show_graph`, `graph_hours`, `graph_entity`, `graph_opacity`, `graph_color`.
+
+### `v1.5.8`
+* **Újdonság:** Opcionális betűméret- és ikonméret-skálázás a kártyán (`font_scale`, `title_size`, `sensor_size`, `temp_size`, `arrow_size`).
+* **v1.5.7:** Bug fix (`config flow` – optional entities can be deleted later)
+* **v1.5.6:** Bug fix (`config flow`)
+* **v1.5.5:** Bug fix (`const.py`)
+* **v1.5.4:** Aktuális állapot megjelenítése a kártyán opcionális (`show_action: false`); `label` renamed → `name` in yaml.
+* **v1.5.3:** Páratartalom kerekítése egész számra, FIX: Törölt páratartalom-szenzor „beragadása”
+* **v1.5.2:** Card layout fix
+* **v1.5.1:** Card lag fixed
+
+### `v1.5.0`
+* **Újdonság:** Beépített egyedi Lovelace kártya (`custom:room-thermostat-card`) a `www/room-thermostat-card.js` fájlban, amelyet az integráció automatikusan regisztrál (`__init__.py`).
+* **Újdonság:** A kártya követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással), és `card_mod` nélkül, beépítetten színezi a hátteret és a keretet: fűtésnél narancs, hűtésnél kék tónusú (minden szín felülírható YAML-ből).
+* **Újdonság:** Dinamikus preset sor – automatikusan csak az adott termosztát `enabled_presets` listájában szereplő gombokat jeleníti meg.
+* **Fejlesztés:** `README.md` kiegészítve a kártya YAML példáival (alap és egyedi színezés) és paramétertáblázatával.
+
+### `v1.4.0`
+* **Újdonság:** Szobánként választható, opcionális presetek (`enabled_presets`) a Config Flow és Options Flow alapbeállításai között:
+  * A `Normál` preset mindig aktív marad, az `Eco`, `Távol`, `Szellőztetés` és `Éjszaka` módok külön-külön ki/be kapcsolhatók.
+  * A varázsló dinamikusan csak az engedélyezett presetek hőmérsékletét kéri be, illetve csak akkor jeleníti meg az ütemezés (`schedule`) és nyílászáró (`openings`) lépéseket, ha az `Éjszaka` / `Szellőztetés` preset engedélyezve van.
+  * A `climate.py` csak az engedélyezett preseteket jeleníti meg a termosztát kártyán, és kikapcsolt preset esetén újraindítás/módosítás után biztonságosan `Normál` módra esik vissza.
+* **Újdonság:** Új diagnosztikai attribútum: `enabled_presets`.
+
+### `v1.3.0`
+* **Újdonság:** Külön esti indulási időpont **munkanap előtti** (`night_start_time_workday`) és **hétvége/szabadnap előtti** (`night_start_time_weekend`) estékre.
+* **Újdonság:** Opcionális `next_day_weekend_sensor` (`binary_sensor`) a holnapi nap típusának figyeléséhez (ha nincs megadva, a naptári holnapi nap szombat/vasárnap voltát veszi alapul).
+* **Újdonság:** Új diagnosztikai attribútum: `is_tomorrow_weekend_mode`.
+
+### `v1.2.0`
+* **Újdonság:** Beépített **éjszakai mód ütemezés** a Config Flow és Options Flow új lépésében (`schedule`):
+  * Külön beállítható `night_start_time`, munkanapi `night_end_time_workday` és hétvégi `night_end_time_weekend` időpontok.
+  * Opcionális `weekend_sensor` (`binary_sensor`) támogatás ünnepnapokhoz, szabadságokhoz és hétvégékhez (ha nincs megadva, a szombat–vasárnapot használja).
+  * Összehangolt működés a `Szellőztetés` móddal: nyitott ablak esetén az ütemező a `preset_before_ventilation` értékét frissíti, így ablakzárás után már a helyes módra tér vissza.
+* **Újdonság:** Új diagnosztikai attribútumok: `night_schedule_enabled` és `is_weekend_mode`.
+
+### `v1.1.0`
+* **Újdonság:** Szellőztetés előtti preset megjegyzése és automatikus visszaállítása (`last_preset`) – ablakzárás után a termosztát arra a módra áll vissza, amiben a szellőztetés előtt volt (pl. `Eco`, `Távol`, `Éjszaka` vagy `Normál`). Kézi preset váltáskor a mentett érték törlődik.
+* **Újdonság:** Új diagnosztikai attribútumok az entitáson:
+  * `preset_before_ventilation` – a szellőztetés előtti preset neve.
+  * `last_switch_time` – az utolsó fűtés/hűtés kapcsolás pontos időpontja (ISO).
+  * `remaining_cycle_lock_seconds` – a `min_cycle_duration` ciklusvédelemből hátralévő másodpercek.
+* **Fejlesztés:** Részletesebb `debug` naplózás a nyílászáró-alapú módváltásokhoz.
+
+### `v1.0.4`
+* **Fejlesztés:** Teljes magyar (`hu.json`) és angol (`en.json`) feliratozás és súgószövegek (`data_description`) a Config Flow és Options Flow minden lépéséhez.
+
+### `v1.0.3`
+* **Javítás:** `const.py`, `config_flow.py` és `climate.py` szinkronizálása és tisztítása (eltávolítva a téves `CONF_CHEAP_POWER_SENSOR` import).
+
+### `v1.0.2`
+* **Javítás:** `"config_flow": true` hozzáadva a `manifest.json`-höz, így a Home Assistant már UI-alapú integrációként kezeli a YAML helyett.
+
+### `v1.0.0`
+* **Első kiadás:** HACS-kompatibilis `room_thermostat` integráció `OFF`, `Fűtés`, `Hűtés` és `Auto` módokkal, `switch`/`input_boolean` vezérléssel, opcionális páratartalom-mérővel, presetekkel és egyedi késleltetésű nyílászáró-figyeléssel.
