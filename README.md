@@ -11,10 +11,12 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 * **Szobánként választható üzemmódok:** `Ki` (`off`) mindig aktív, mellé opcionálisan választható a `Fűtés` (`heat`), `Hűtés` (`cool`) és `Auto` (`heat_cool`) – **legalább 1 opcionális mód kötelező** (összesen minimum 2 mód). Így csak fűtéses helyiségekhez (pl. `off` + `heat`) is ideális.
 * **Beépített egyedi Lovelace kártya (`custom:room-thermostat-card`):**
   * Automatikusan regisztrálódik (nem kell kézzel az erőforrásokhoz adni).
+  * **Vizuális kártyaszerkesztő (`getConfigElement()` + `getStubConfig()`):** a főbb beállítások (entitás, név, ikon, `force_row`, méretezés, grafikon-opciók, színek) közvetlenül a Dashboard UI-ban is szerkeszthetők, a YAML nézet szinkronban marad.
   * Követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással).
   * Dinamikusan csak az engedélyezett üzemmód-gombokat és preseteket jeleníti meg.
   * **`card_mod` nélkül, beépítetten színezi** a kártya hátterét és keretét fűtésnél (narancs) és hűtésnél (kék) – opcionálisan felülírható színekkel.
   * **Skálázható tipográfia és vezérlők:** globális `font_scale`, valamint külön `title_size`, `sensor_size`, `temp_size` és `arrow_size` beállítási lehetőség.
+  * **Adaptív és kényszeríthető sor-elrendezés (`force_row`):** egyetlen hőmérséklet-vezérlőnél (`heat` / `cool`) már `260px` konténerszélességtől egymás mellé teszi a szenzorokat és a vezérlőket (dupla `heat_cool` vezérlőnél `340px`-től), és igény szerint `true`/`false` értékkel kézzel is felülbírálható.
   * **Opcionális háttérbe simuló hőmérséklet-grafikon:**
     * Simított, lekerekített SVG görbe a gombok feletti terület mögött (`show_graph: true`), 5 perces cache-eléssel és kíméletes kliensoldali rajzolással (a valódi minimum/maximum értékek megőrzésével).
     * **Célhőmérséklet-vonalak (`show_graph_target: true`):** szaggatott jelölés `heat`/`cool` módban, valamint alsó-felső határ és komfortzóna `heat_cool` (Auto) módban (`off` módban rejtett).
@@ -73,6 +75,8 @@ Minden beállítás utólag bármikor módosítható az integráció kártyájá
 
 ## Dashboard kártya használata (`custom:room-thermostat-card`)
 
+A kártya a Dashboard szerkesztőjében vizuális űrlappal is konfigurálható (`sensors` lista továbbra is YAML-ben adható meg).
+
 | Aktív fűtés | Aktív szellőztetés | Auto (`heat_cool`) |
 | :---: | :---: | :---: |
 | ![Aktív fűtés mód](images/card_heating.png) | ![Aktív szellőztetés mód](images/card_ventilation.png) | ![Auto mód](images/card_auto.png) |
@@ -106,6 +110,7 @@ show_header: true
 show_action: true
 show_humidity: true
 font_scale: 1.1
+force_row: auto # auto | true | false
 title_size: 1.45rem
 sensor_size: 1.05rem
 temp_size: 2rem
@@ -145,6 +150,7 @@ sensors:
 | `show_action` | Nem | `true` | A `Jelenleg:` sor megjelenítése (pl. `Fűtés`, `Hűtés`, `Készenlét`). |
 | `show_humidity` | Nem | `true` | A `Pára:` sor megjelenítése (ha van páratartalom-szenzor). |
 | `font_scale` | Nem | `1` | Globális méretezési szorzó minden szöveghez és ikonhoz (pl. `1.15` = 15%-kal nagyobb). |
+| `force_row` | Nem | `"auto"` | A szenzorok és a hőmérséklet-vezérlők elrendezése: `"auto"` (egyetlen vezérlőnél `260px`-től, dupla `heat_cool` vezérlőnél `340px`-től egymás mellett), `true` (mindig egymás mellett), `false` (mindig egymás alatt). |
 | `title_size` | Nem | `calc(1.25rem * font_scale)` | A fejléc (név) betűmérete, ha a `font_scale`-től függetlenül szeretnéd állítani. |
 | `sensor_size` | Nem | `calc(0.92rem * font_scale)` | A szenzor sorok (`Aktuális`, `Jelenleg`, extra szenzorok, `Pára`) betűmérete. |
 | `temp_size` | Nem | `calc(1.6rem * font_scale)` | A beállított célhőmérséklet-értékek betűmérete. |
@@ -200,6 +206,11 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v1.8.0`
+* **Újdonság:** Beépített vizuális kártyaszerkesztő (`<room-thermostat-card-editor>`, `getConfigElement()` és `getStubConfig()`) a Dashboard UI-ból történő kényelmes beállításhoz.
+* **Újdonság:** `force_row` (`auto` | `true` | `false`) kártyaopció a szenzorok és a hőmérséklet-vezérlők egymás melletti elrendezésének kézi felülbírálásához.
+* **Fejlesztés:** Az `auto` reszponzív `@container` küszöbök `260px`-re (egyetlen vezérlő) és `340px`-re (dupla `heat_cool` vezérlő) módosítva, szűkítés-barát `flex` arányokkal és feszesebb nyílgomb-paddinggal.
 
 ### `v1.7.4`
 * **Újdonság:** Opcionálisan engedélyezhető **`Felfűt` (`boost`)** preset a Config Flow, Options Flow, a `climate.py`, a fordítások (`hu.json`, `en.json`) és a `room-thermostat-card` (`PRESET_META`, `mdi:heat-wave` ikon) támogatásával.

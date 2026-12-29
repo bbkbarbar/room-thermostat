@@ -37,6 +37,18 @@ class RoomThermostatCard extends HTMLElement {
     this._graphFetchKey = null;
   }
 
+  static getConfigElement() {
+    return document.createElement("room-thermostat-card-editor");
+  }
+
+  static getStubConfig() {
+    return {
+      entity: "",
+      force_row: "auto",
+      show_graph: false,
+    };
+  }
+
   setConfig(config) {
     if (!config.entity) {
       throw new Error("Add meg az 'entity' mezőt (pl. climate.nappali)!");
@@ -47,6 +59,7 @@ class RoomThermostatCard extends HTMLElement {
       show_humidity: true,
       show_action: true,
       font_scale: 1,
+      force_row: "auto", // "auto" | true | false
       show_graph: false,
       show_graph_target: false,
       show_graph_ventilation: false,
@@ -302,7 +315,6 @@ class RoomThermostatCard extends HTMLElement {
 
       if (rects.length > 0) {
         if (ventStyle === "bar") {
-          // 1. Vékony alsó sáv (timeline)
           ventSvg = rects
             .map(
               (r) =>
@@ -310,7 +322,6 @@ class RoomThermostatCard extends HTMLElement {
             )
             .join("");
         } else if (ventStyle === "hatched") {
-          // 2. Átlós vonalkázás (sraffozás)
           extraDefs += `
             <pattern id="${ventHatchId}" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
               <line x1="0" y1="0" x2="0" y2="6" stroke="#4fc3f7" stroke-opacity="0.32" stroke-width="1.2" />
@@ -323,7 +334,6 @@ class RoomThermostatCard extends HTMLElement {
             )
             .join("");
         } else if (ventStyle === "line") {
-          // 3. Színváltás magán a hőmérséklet-görbén (clipPath segítségével)
           extraDefs += `
             <clipPath id="${ventClipId}">
               ${rects
@@ -336,7 +346,6 @@ class RoomThermostatCard extends HTMLElement {
           `;
           ventLineOverlay = `<path d="${linePath}" clip-path="url(#${ventClipId})" fill="none" stroke="#4fc3f7" stroke-opacity="${Math.min(1, strokeOpacity + 0.35)}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" />`;
         } else {
-          // 4. Lágy szélű, fentről lefelé halványuló gradiens pára ("gradient" - alapértelmezett)
           const ventBlurId = `rt-vent-blur-${uid}`;
           extraDefs += `
             <linearGradient id="${ventGradId}" x1="0" y1="0" x2="0" y2="1">
@@ -538,6 +547,7 @@ class RoomThermostatCard extends HTMLElement {
       attrs.enabled_presets || attrs.preset_modes,
       Array.isArray(attrs.triggered_openings) ? attrs.triggered_openings.join(",") : "",
       this._config.font_scale,
+      this._config.force_row,
       this._config.title_size,
       this._config.sensor_size,
       this._config.temp_size,
@@ -705,6 +715,7 @@ class RoomThermostatCard extends HTMLElement {
           font-size: ${sensorSize};
           line-height: 1.3;
           padding-left: 4px;
+          min-width: 0;
         }
         .sensor-row {
           display: contents;
@@ -730,6 +741,7 @@ class RoomThermostatCard extends HTMLElement {
           align-items: center;
           justify-content: space-evenly;
           gap: 12px;
+          flex-shrink: 0;
         }
         .temp-control {
           display: flex;
@@ -762,22 +774,54 @@ class RoomThermostatCard extends HTMLElement {
           text-align: center;
           white-space: nowrap;
         }
-        @container (min-width: 400px) {
+        ${
+          this._config.force_row === false
+            ? ""
+            : this._config.force_row === true
+            ? `
+        .body {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+          gap: ${isDual ? "8px" : "10px"};
+        }
+        .sensors {
+          flex: 1 1 auto;
+          min-width: ${isDual ? "100px" : "0"};
+        }
+        .controls {
+          flex: 0 0 auto;
+          justify-content: flex-end;
+          gap: ${isDual ? "6px" : "10px"};
+          padding-right: 2px;
+        }
+        .temp-btn {
+          padding: ${isDual ? "2px 6px" : "4px 10px"};
+        }
+        `
+            : `
+        @container (min-width: ${isDual ? "340px" : "260px"}) {
           .body {
             flex-direction: row;
             align-items: center;
             justify-content: space-between;
-            gap: 16px;
+            gap: ${isDual ? "8px" : "10px"};
           }
           .sensors {
-            flex: 0 0 auto;
+            flex: 1 1 auto;
+            min-width: ${isDual ? "100px" : "0"};
           }
           .controls {
-            flex: 1 1 auto;
+            flex: 0 0 auto;
             justify-content: flex-end;
-            gap: 18px;
-            padding-right: 4px;
+            gap: ${isDual ? "6px" : "8px"};
+            padding-right: 2px;
           }
+          .temp-btn {
+            padding: ${isDual ? "2px 6px" : "4px 10px"};
+          }
+        }
+        `
         }
         .mode-row {
           position: relative;
@@ -934,7 +978,7 @@ class RoomThermostatCard extends HTMLElement {
                   .map((p) => {
                     const meta = PRESET_META[p] || {
                       label: p,
-                      icon: "mdi:thermometer-chevron-up",
+                      icon: "mdi:tune",
                     };
                     const active = presetMode === p ? "active" : "";
                     return `
@@ -987,6 +1031,136 @@ class RoomThermostatCard extends HTMLElement {
   }
 }
 
+class RoomThermostatCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._hass = null;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  setConfig(config) {
+    this._config = { ...config };
+    this._render();
+  }
+
+  _emit(patch) {
+    const next = { ...this._config, ...patch };
+    Object.keys(next).forEach((k) => {
+      if (next[k] === "" || next[k] === undefined) {
+        delete next[k];
+      }
+    });
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: next },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  _render() {
+    if (!this.shadowRoot) return;
+    const c = this._config || {};
+    const ventStyle = c.graph_ventilation_style || "gradient";
+    const forceRow = c.force_row ?? "auto";
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .full { grid-column: 1 / -1; }
+        label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secondary-text-color); }
+        .row { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--primary-text-color); }
+        input, select {
+          padding: 8px; border-radius: 6px;
+          border: 1px solid var(--divider-color, #555);
+          background: var(--card-background-color, #1c1c1c);
+          color: var(--primary-text-color); font-size: 14px;
+        }
+        input[type="checkbox"] { width: 18px; height: 18px; padding: 0; }
+        .section { margin: 14px 0 6px; font-weight: 600; font-size: 13px; color: var(--primary-text-color); }
+      </style>
+      <div class="grid">
+        <label class="full">Entitás (climate.*)
+          <input data-k="entity" value="${c.entity || ""}" placeholder="climate.nappali">
+        </label>
+        <label>Név
+          <input data-k="name" value="${c.name || ""}">
+        </label>
+        <label>Ikon
+          <input data-k="icon" value="${c.icon || ""}" placeholder="mdi:air-conditioner">
+        </label>
+        <label>Elrendezés (force_row)
+          <select data-k="force_row" data-type="force_row">
+            <option value="auto" ${forceRow === "auto" ? "selected" : ""}>auto</option>
+            <option value="true" ${forceRow === true ? "selected" : ""}>true (mindig sor)</option>
+            <option value="false" ${forceRow === false ? "selected" : ""}>false (mindig oszlop)</option>
+          </select>
+        </label>
+        <label>Lépésköz (°C)
+          <input data-k="step" data-type="number" type="number" step="0.1" value="${c.step ?? 0.1}">
+        </label>
+
+        <div class="section full">Megjelenítés és méretezés</div>
+        <label class="row"><input data-k="show_header" data-type="bool" type="checkbox" ${c.show_header !== false ? "checked" : ""}> Fejléc</label>
+        <label class="row"><input data-k="show_action" data-type="bool" type="checkbox" ${c.show_action !== false ? "checked" : ""}> Jelenleg sor</label>
+        <label class="row"><input data-k="show_humidity" data-type="bool" type="checkbox" ${c.show_humidity !== false ? "checked" : ""}> Pára sor</label>
+        <label>Font scale
+          <input data-k="font_scale" data-type="number" type="number" step="0.05" value="${c.font_scale ?? 1}">
+        </label>
+
+        <div class="section full">Háttérgrafikon</div>
+        <label class="row"><input data-k="show_graph" data-type="bool" type="checkbox" ${c.show_graph ? "checked" : ""}> Grafikon</label>
+        <label class="row"><input data-k="show_graph_target" data-type="bool" type="checkbox" ${c.show_graph_target ? "checked" : ""}> Célvonalak</label>
+        <label class="row"><input data-k="show_graph_ventilation" data-type="bool" type="checkbox" ${c.show_graph_ventilation ? "checked" : ""}> Szellőztetés</label>
+        <label>Szellőztetés stílus
+          <select data-k="graph_ventilation_style">
+            <option value="gradient" ${ventStyle === "gradient" ? "selected" : ""}>gradient</option>
+            <option value="bar" ${ventStyle === "bar" ? "selected" : ""}>bar</option>
+            <option value="hatched" ${ventStyle === "hatched" ? "selected" : ""}>hatched</option>
+            <option value="line" ${ventStyle === "line" ? "selected" : ""}>line</option>
+          </select>
+        </label>
+        <label>Órák száma
+          <input data-k="graph_hours" data-type="number" type="number" min="1" max="168" value="${c.graph_hours ?? 12}">
+        </label>
+        <label>Grafikon entitás
+          <input data-k="graph_entity" value="${c.graph_entity || ""}" placeholder="sensor....">
+        </label>
+
+        <div class="section full">Színek (opcionális)</div>
+        <label>Fűtés háttér
+          <input data-k="heating_bg" value="${c.heating_bg || ""}">
+        </label>
+        <label>Hűtés háttér
+          <input data-k="cooling_bg" value="${c.cooling_bg || ""}">
+        </label>
+      </div>
+    `;
+
+    this.shadowRoot.querySelectorAll("[data-k]").forEach((el) => {
+      const ev = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
+      el.addEventListener(ev, () => {
+        const key = el.dataset.k;
+        const type = el.dataset.type;
+        let val = el.value;
+        if (type === "bool") val = el.checked;
+        else if (type === "number") val = val === "" ? undefined : Number(val);
+        else if (type === "force_row") val = val === "true" ? true : val === "false" ? false : "auto";
+        this._emit({ [key]: val });
+      });
+    });
+  }
+}
+
+customElements.define("room-thermostat-card-editor", RoomThermostatCardEditor);
 customElements.define("room-thermostat-card", RoomThermostatCard);
 
 window.customCards = window.customCards || [];
