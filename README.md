@@ -200,9 +200,12 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.7.2`
+* **Javítás:** A grafikon színe `heat-cool` mód esetén zöld.
+
 ### `v1.7.1`
 * **Fejlesztés:** A Config Flow és Options Flow `Preset hőmérsékletek` lépése dinamikusan csak azokat a célértékeket kéri be, amelyek a kiválasztott üzemmódokhoz szükségesek (pl. csak `off` + `heat` módban nem kéri be a hűtési célhőfokokat).
-* **Javítás:** A `translations/hu.json` fájlban a `presets` lépés kulcsai frissítve `*_low`/`*_high`-ról `*_heat_temp`/`*_cool_temp`-re, így a feliratok és súgószövegek már magyarul jelennek meg.
+* **Javítás:** A `translations/hu.json` fájlban a `presets` lépés kulcsai frissítve `*_low`/`*_high`-ról `*_heat_temp`/`*_cool_temp`-re, valamint a `translations/en.json` `presets` leírása is aktualizálva lett a dinamikusan megjelenő célhőfokokhoz.
 
 ### `v1.7.0`
 * **Újdonság:** Szobánként választható, opcionális üzemmódok (`enabled_hvac_modes`) a Config Flow és Options Flow alapbeállításai között:
