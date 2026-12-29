@@ -12,6 +12,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * Követi a Home Assistant aktuális témáját (`backdrop-filter` áttetsző hatással).
   * **`card_mod` nélkül, beépítetten színezi** a kártya hátterét és keretét fűtésnél (narancs) és hűtésnél (kék) – opcionálisan felülírható színekkel.
   * **Skálázható tipográfia és vezérlők:** globális `font_scale`, valamint külön `title_size`, `sensor_size`, `temp_size` és `arrow_size` beállítási lehetőség.
+  * **Opcionális háttérbe simuló hőmérséklet-grafikon:** simított, lekerekített SVG görbe a gombok feletti terület mögött (`show_graph: true`), 5 perces cache-eléssel és kíméletes kliensoldali rajzolással.
   * Dinamikus preset sor: csak az adott szobában engedélyezett preseteket jeleníti meg.
 * **Dinamikus célhőfok-kezelés:**
   * **Auto (`heat_cool`)** módban két célhőmérsékletet (fűtési és hűtési határ) kezel.
@@ -82,7 +83,7 @@ sensors:
     entity: sensor.udvar_homerseklete
 ```
 
-### Teljes példa egyedi színekkel és az összes opcionális méretezési beállítással
+### Teljes példa egyedi színekkel, méretezéssel és háttérgrafikonnal
 ```yaml
 type: custom:room-thermostat-card
 entity: climate.nappali
@@ -97,6 +98,11 @@ title_size: 1.45rem
 sensor_size: 1.05rem
 temp_size: 2rem
 arrow_size: 34px
+show_graph: true
+graph_hours: 8
+graph_entity: sensor.nappali_homerseklet
+graph_opacity: 0.35
+# graph_color: "#ff9800" # opcionális, különben automatikus szín
 heating_bg: "rgba(247, 142, 96, 0.45)"
 heating_border: "2px solid #F44336"
 cooling_bg: "rgba(73, 109, 171, 0.45)"
@@ -128,6 +134,11 @@ sensors:
 | `sensor_size` | Nem | `calc(0.92rem * font_scale)` | A szenzor sorok (`Aktuális`, `Jelenleg`, extra szenzorok, `Pára`) betűmérete. |
 | `temp_size` | Nem | `calc(1.6rem * font_scale)` | A beállított célhőmérséklet-értékek betűmérete. |
 | `arrow_size` | Nem | `calc(26px * font_scale)` | A felfelé / lefelé hőmérséklet-állító nyilak ikonmérete. |
+| `show_graph` | Nem | `false` | Háttérbe simuló, simított hőmérséklet-grafikon megjelenítése a gombok feletti területen. |
+| `graph_hours` | Nem | `12` | Hány óra előzményét rajzolja ki a grafikon (6–8 órás ablakban is részletes). |
+| `graph_entity` | Nem | `entity` | Opcionálisan külön `sensor.*` entitás a grafikonhoz (ajánlott, ha a `climate.*` helyett közvetlenül a szoba hőmérőjét adnád meg). |
+| `graph_opacity` | Nem | `0.35` | A grafikon vonalának átlátszósága (0.0 – 1.0); a vonal alatti kitöltés ennek finom, halvány aránya (~20%). |
+| `graph_color` | Nem | *automatikus* | Egyedi vonal- és kitöltésszín (pl. `"#ff9800"`). Üresen hagyva az állapot/mód szerint színez (fűtés: narancs, hűtés: kék, egyéb: téma szövegszín). |
 | `sensors` | Nem | `[]` | Extra infósorok listája (`name` vagy `label`, `entity`, opcionális `unit_precision` és `format`). |
 | `heating_bg` | Nem | `rgba(235, 141, 26, 0.3)` | Háttérszín aktív fűtés közben. |
 | `heating_border` | Nem | `2px solid #eb8d1a` | Keret aktív fűtés közben. |
@@ -170,6 +181,13 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v1.6.0`
+* **Újdonság:** Opcionális, háttérbe simuló SVG hőmérséklet-grafikon (`show_graph: true`) a gombok feletti területen:
+  * Sűrített időalapú simítással (max. 40 pont) és lekerekített Bézier-görbével a 0,1 °C-os szenzorzaj kiszűrésére (6–8 órás ablakban is jól követi a rövidebb fűtési ciklusokat).
+  * 5 perces cache-eléssel a `history/period` API hívásokra, így régi tableteken és nagyobb rendszereken is minimális az erőforrás-igénye.
+  * Visszafogott, halvány kitöltés a görbe alatt, hogy a vonal domináljon.
+  * Új YAML opciók: `show_graph`, `graph_hours`, `graph_entity`, `graph_opacity`, `graph_color`.
 
 ### `v1.5.8`
 * **Újdonság:** Opcionális betűméret- és ikonméret-skálázás a kártyán (`font_scale`, `title_size`, `sensor_size`, `temp_size`, `arrow_size`).
