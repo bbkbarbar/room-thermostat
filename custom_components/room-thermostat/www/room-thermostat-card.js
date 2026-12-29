@@ -11,6 +11,7 @@ const PRESET_META = {
   away: { label: "Távol", icon: "mdi:car" },
   ventilation: { label: "Szellőztetés", icon: "mdi:window-open-variant" },
   night: { label: "Éjszaka", icon: "mdi:bed-clock" },
+  boost: { label: "Felfűt", icon: "mdi:heat-wave" },
 };
 
 const ACTION_LABELS = {

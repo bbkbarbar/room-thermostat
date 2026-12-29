@@ -44,6 +44,8 @@ from .const import (
     ALL_OPTIONAL_PRESETS,
     CONF_AWAY_COOL_TEMP,
     CONF_AWAY_HEAT_TEMP,
+    CONF_BOOST_COOL_TEMP,
+    CONF_BOOST_HEAT_TEMP,
     CONF_COLD_TOLERANCE,
     CONF_COOLER,
     CONF_ECO_COOL_TEMP,
@@ -74,6 +76,8 @@ from .const import (
     CONF_WEEKEND_SENSOR,
     DEFAULT_AWAY_COOL_TEMP,
     DEFAULT_AWAY_HEAT_TEMP,
+    DEFAULT_BOOST_COOL_TEMP,
+    DEFAULT_BOOST_HEAT_TEMP,
     DEFAULT_COLD_TOLERANCE,
     DEFAULT_ECO_COOL_TEMP,
     DEFAULT_ECO_HEAT_TEMP,
@@ -89,6 +93,7 @@ from .const import (
     DEFAULT_NIGHT_START_TIME_WORKDAY,
     DEFAULT_VENTILATION_COOL_TEMP,
     DEFAULT_VENTILATION_HEAT_TEMP,
+    PRESET_BOOST,
     PRESET_NIGHT,
     PRESET_VENTILATION,
 )
@@ -208,6 +213,10 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             PRESET_NIGHT: (
                 float(_get_cfg(data, options, CONF_NIGHT_HEAT_TEMP, DEFAULT_NIGHT_HEAT_TEMP)),
                 float(_get_cfg(data, options, CONF_NIGHT_COOL_TEMP, DEFAULT_NIGHT_COOL_TEMP)),
+            ),
+            PRESET_BOOST: (
+                float(_get_cfg(data, options, CONF_BOOST_HEAT_TEMP, DEFAULT_BOOST_HEAT_TEMP)),
+                float(_get_cfg(data, options, CONF_BOOST_COOL_TEMP, DEFAULT_BOOST_COOL_TEMP)),
             ),
         }
 

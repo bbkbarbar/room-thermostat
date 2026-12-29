@@ -47,7 +47,9 @@
           "ventilation_heat_temp": "Ventilation – heating target (°C)",
           "ventilation_cool_temp": "Ventilation – cooling target (°C)",
           "night_heat_temp": "Night – heating target (°C)",
-          "night_cool_temp": "Night – cooling target (°C)"
+          "night_cool_temp": "Night – cooling target (°C)",
+          "boost_heat_temp": "Boost – heating target (°C)",
+          "boost_cool_temp": "Boost – cooling target (°C)"
         },
         "data_description": {
           "eco_heat_temp": "Heating target in Eco mode (used in both Auto and Heat modes).",
@@ -57,7 +59,9 @@
           "ventilation_heat_temp": "Heating target in Ventilation mode (e.g. a low value to avoid heating with open windows).",
           "ventilation_cool_temp": "Cooling target in Ventilation mode (e.g. a high value to avoid cooling with open windows).",
           "night_heat_temp": "Heating target in Night mode.",
-          "night_cool_temp": "Cooling target in Night mode."
+          "night_cool_temp": "Cooling target in Night mode.",
+          "boost_heat_temp": "Heating target in Boost mode (for rapid preheating).",
+          "boost_cool_temp": "Cooling target in Boost mode (for intensive cooling)."
         }
       },
       "schedule": {
@@ -142,7 +146,9 @@
           "ventilation_heat_temp": "Ventilation – heating target (°C)",
           "ventilation_cool_temp": "Ventilation – cooling target (°C)",
           "night_heat_temp": "Night – heating target (°C)",
-          "night_cool_temp": "Night – cooling target (°C)"
+          "night_cool_temp": "Night – cooling target (°C)",
+          "boost_heat_temp": "Boost – heating target (°C)",
+          "boost_cool_temp": "Boost – cooling target (°C)"
         },
         "data_description": {
           "eco_heat_temp": "Heating target in Eco mode.",
@@ -152,7 +158,9 @@
           "ventilation_heat_temp": "Heating target in Ventilation mode.",
           "ventilation_cool_temp": "Cooling target in Ventilation mode.",
           "night_heat_temp": "Heating target in Night mode.",
-          "night_cool_temp": "Cooling target in Night mode."
+          "night_cool_temp": "Cooling target in Night mode.",
+          "boost_heat_temp": "Heating target in Boost mode.",
+          "boost_cool_temp": "Cooling target in Boost mode."
         }
       },
       "schedule": {
@@ -199,7 +207,8 @@
               "eco": "Eco",
               "away": "Away",
               "ventilation": "Ventilation",
-              "night": "Night"
+              "night": "Night",
+              "boost": "Boost"
             }
           }
         }

@@ -32,12 +32,13 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * `Távol` (`away`) – opcionális, fix értékeket tölt be a beállításokból.
   * `Szellőztetés` (`ventilation`) – opcionális, fix értékeket tölt be a beállításokból.
   * `Éjszaka` (`night`) – opcionális, fix értékeket tölt be a beállításokból.
+  * `Felfűt` (`boost`) – opcionális, fix értékeket tölt be a beállításokból.
 * **Automatikus éjszakai ütemezés (ha az `Éjszaka` preset engedélyezve van):**
   * Külön beállítható az esti `Éjszaka` mód kezdete **munkanap előtti** és **hétvége/szabadnap előtti** estékre (`night_start_time_workday`, `night_start_time_weekend`).
   * Külön beállítható a reggeli `Normál` módra való visszaállás **munkanapra** és **hétvégére/szabadnapra** (`night_end_time_workday`, `night_end_time_weekend`).
   * Opcionális `weekend_sensor` (ma) és `next_day_weekend_sensor` (holnap) `binary_sensor` támogatás ünnepnapokhoz, szabadságokhoz – hiányukban a naptári szombat–vasárnapot használja.
   * **OFF állapotban is átváltja a presetet:** az ütemező a `hvac_mode`-tól függetlenül vált a `Normál` és az `Éjszaka` preset között, így ha egy külső automatizmus reggel kapcsolja be a termosztátot, az már a megfelelő presetben és célhőfokon indul.
-  * Csak `Normál` módból vált `Éjszaka` módra, illetve csak `Éjszaka` módból áll vissza `Normál` módra (nem írja felül pl. a `Távol` vagy `Eco` módot).
+  * Csak `Normál` módból vált `Éjszaka` módra, illetve csak `Éjszaka` módból áll vissza `Normál` módra (nem írja felül pl. a `Távol`, `Eco` vagy `Felfűt` módot).
 * **Nyílászáró-figyelés ablakonként / ajtónként (ha a `Szellőztetés` preset engedélyezve van):**
   * Egy vagy több `binary_sensor` megadása **külön nyitási** (hány perc után váltson `Szellőztetés` módra) és **zárási** (hány perc után álljon vissza) késleltetéssel.
   * Megjegyzi a szellőztetés előtti presetet (`last_preset`), és ablakzárás után arra áll vissza (az éjszakai ütemezéssel is összhangban).
@@ -199,6 +200,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v1.7.4`
+* **Újdonság:** Opcionálisan engedélyezhető **`Felfűt` (`boost`)** preset a Config Flow, Options Flow, a `climate.py`, a fordítások (`hu.json`, `en.json`) és a `room-thermostat-card` (`PRESET_META`, `mdi:heat-wave` ikon) támogatásával.
 
 ### `v1.7.3`
 * **Fejlesztés:** A `páratartalom` sorra kattintva, a páratartalom sensor részletei nyílnak meg rögtön.

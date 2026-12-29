@@ -15,6 +15,8 @@ from .const import (
     ALL_OPTIONAL_PRESETS,
     CONF_AWAY_COOL_TEMP,
     CONF_AWAY_HEAT_TEMP,
+    CONF_BOOST_COOL_TEMP,
+    CONF_BOOST_HEAT_TEMP,
     CONF_COLD_TOLERANCE,
     CONF_COOLER,
     CONF_ECO_COOL_TEMP,
@@ -45,6 +47,8 @@ from .const import (
     CONF_WEEKEND_SENSOR,
     DEFAULT_AWAY_COOL_TEMP,
     DEFAULT_AWAY_HEAT_TEMP,
+    DEFAULT_BOOST_COOL_TEMP,
+    DEFAULT_BOOST_HEAT_TEMP,
     DEFAULT_COLD_TOLERANCE,
     DEFAULT_ECO_COOL_TEMP,
     DEFAULT_ECO_HEAT_TEMP,
@@ -62,6 +66,7 @@ from .const import (
     DEFAULT_VENTILATION_HEAT_TEMP,
     DOMAIN,
     PRESET_AWAY,
+    PRESET_BOOST,
     PRESET_ECO,
     PRESET_NIGHT,
     PRESET_VENTILATION,
@@ -72,6 +77,7 @@ PRESET_LABELS = {
     PRESET_AWAY: "Távol",
     PRESET_VENTILATION: "Szellőztetés",
     PRESET_NIGHT: "Éjszaka",
+    PRESET_BOOST: "Felfűt",
 }
 
 HVAC_MODE_LABELS = {
@@ -270,6 +276,22 @@ def _build_presets_schema(
                 vol.Required(
                     CONF_NIGHT_COOL_TEMP,
                     default=defaults.get(CONF_NIGHT_COOL_TEMP, DEFAULT_NIGHT_COOL_TEMP),
+                )
+            ] = num_sel
+
+    if PRESET_BOOST in enabled:
+        if need_heat:
+            fields[
+                vol.Required(
+                    CONF_BOOST_HEAT_TEMP,
+                    default=defaults.get(CONF_BOOST_HEAT_TEMP, DEFAULT_BOOST_HEAT_TEMP),
+                )
+            ] = num_sel
+        if need_cool:
+            fields[
+                vol.Required(
+                    CONF_BOOST_COOL_TEMP,
+                    default=defaults.get(CONF_BOOST_COOL_TEMP, DEFAULT_BOOST_COOL_TEMP),
                 )
             ] = num_sel
 

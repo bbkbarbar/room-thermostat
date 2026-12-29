@@ -47,7 +47,9 @@
           "ventilation_heat_temp": "Szellőztetés – fűtési cél (°C)",
           "ventilation_cool_temp": "Szellőztetés – hűtési cél (°C)",
           "night_heat_temp": "Éjszaka – fűtési cél (°C)",
-          "night_cool_temp": "Éjszaka – hűtési cél (°C)"
+          "night_cool_temp": "Éjszaka – hűtési cél (°C)",
+          "boost_heat_temp": "Felfűt – fűtési cél (°C)",
+          "boost_cool_temp": "Felfűt – hűtési cél (°C)"
         },
         "data_description": {
           "eco_heat_temp": "Fűtési határérték Eco módban (Auto és Fűtés módban is ezt használja).",
@@ -57,7 +59,9 @@
           "ventilation_heat_temp": "Fűtési határérték Szellőztetés módban (pl. alacsony érték, hogy ne fűtsön nyitott ablaknál).",
           "ventilation_cool_temp": "Hűtési határérték Szellőztetés módban (pl. magas érték, hogy ne hűtsön nyitott ablaknál).",
           "night_heat_temp": "Fűtési határérték Éjszaka módban.",
-          "night_cool_temp": "Hűtési határérték Éjszaka módban."
+          "night_cool_temp": "Hűtési határérték Éjszaka módban.",
+          "boost_heat_temp": "Fűtési határérték Felfűt módban (gyors előfűtéshez).",
+          "boost_cool_temp": "Hűtési határérték Felfűt módban (intenzív hűtéshez)."
         }
       },
       "schedule": {
@@ -148,7 +152,9 @@
           "ventilation_heat_temp": "Szellőztetés – fűtési cél (°C)",
           "ventilation_cool_temp": "Szellőztetés – hűtési cél (°C)",
           "night_heat_temp": "Éjszaka – fűtési cél (°C)",
-          "night_cool_temp": "Éjszaka – hűtési cél (°C)"
+          "night_cool_temp": "Éjszaka – hűtési cél (°C)",
+          "boost_heat_temp": "Felfűt – fűtési cél (°C)",
+          "boost_cool_temp": "Felfűt – hűtési cél (°C)"
         },
         "data_description": {
           "eco_heat_temp": "Fűtési határérték Eco módban.",
@@ -158,7 +164,9 @@
           "ventilation_heat_temp": "Fűtési határérték Szellőztetés módban.",
           "ventilation_cool_temp": "Hűtési határérték Szellőztetés módban.",
           "night_heat_temp": "Fűtési határérték Éjszaka módban.",
-          "night_cool_temp": "Hűtési határérték Éjszaka módban."
+          "night_cool_temp": "Hűtési határérték Éjszaka módban.",
+          "boost_heat_temp": "Fűtési határérték Felfűt módban.",
+          "boost_cool_temp": "Hűtési határérték Felfűt módban."
         }
       },
       "schedule": {
@@ -221,7 +229,8 @@
               "eco": "Eco",
               "away": "Távol",
               "ventilation": "Szellőztetés",
-              "night": "Éjszaka"
+              "night": "Éjszaka",
+              "boost": "Felfűt"
             }
           }
         }
