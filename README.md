@@ -2,6 +2,8 @@
 
 Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flow + Options Flow)** konfigurálható fűtés/hűtés termosztát integráció, amely kifejezetten `switch` vagy `input_boolean` alapú vezérléshez készült (például split klímák hőmérséklet-trükkel történő kapcsolgatásához), **saját, beépített Lovelace kártyával**.
 
+![Room Thermostat Card – Auto mód](images/card_auto.png)
+
 ---
 
 ## Főbb funkciók
@@ -68,6 +70,10 @@ Minden beállítás utólag bármikor módosítható az integráció kártyájá
 ---
 
 ## Dashboard kártya használata (`custom:room-thermostat-card`)
+
+| Aktív fűtés | Aktív szellőztetés | Auto (`heat_cool`) |
+| :---: | :---: | :---: |
+| ![Aktív fűtés mód](images/card_heating.png) | ![Aktív szellőztetés mód](images/card_ventilation.png) | ![Auto mód](images/card_auto.png) |
 
 ### Alap példa (extra szenzorokkal, alapértelmezett színekkel)
 ```yaml
