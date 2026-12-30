@@ -220,6 +220,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.8.7` (2026-12-30)
+* **Szellőztetés előtti preset mentése kézi váltáskor is:** a `ventilation` módra történő manuális átváltás megjegyzi az előző presetet (ha még nincs mentve), az összes nyílászáró bezárásakor pedig a visszaállítás után törli a `preset_before_ventilation` értéket, így nem marad beragadt állapot.
+
 ### `v1.8.6` (2026-12-30)
 * **Szellőztetés előtti preset megőrzése újraindításkor:** a `RestoreEntity` visszaállítás során az `async_added_to_hass()`-ban már a `preset_before_ventilation` attribútumot is visszatölti, így ha szellőztetés közben indul újra a Home Assistant, az ablakok bezárása után továbbra is helyesen áll vissza az előző preset.
 

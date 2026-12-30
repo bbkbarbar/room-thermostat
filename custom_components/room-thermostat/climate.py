@@ -655,8 +655,15 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
     async def _async_apply_preset(self, preset_mode: str, manual: bool) -> None:
         if preset_mode not in self._enabled_presets:
             return
-        if manual:
+        if preset_mode == PRESET_VENTILATION:
+            if (
+                self._preset_mode != PRESET_VENTILATION
+                and self._preset_before_ventilation is None
+            ):
+                self._preset_before_ventilation = self._preset_mode
+        elif manual:
             self._preset_before_ventilation = None
+
         self._preset_mode = preset_mode
         if preset_mode == PRESET_NONE:
             self._target_temp_low = self._saved_none_low
