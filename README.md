@@ -220,6 +220,13 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.8.5` (2026-12-30)
+#### Javítások:
+* **Élő végpont-horgony a grafikonon:** a 5 perces előzmény-cache megőrzése mellett a jobb széli mintát (`_anchorSeriesWithLive`) az aktuális `hass.states` hőmérséklet- és páraértékeihez igazítja, így fűtési ciklus végén nem lóg le a görbe, és élő pont esetén apró végpontjelölőt is kirajzol.
+* **Nyitott szellőztetési sáv élő kiterjesztése:** aktív szellőztetésnél a legutolsó intervallum végét rendereléskor a jelenlegi időponthoz (`now`) húzza.
+* **Megosztott history-cache és kérés-deduplikáció:** modulszintű `GRAPH_CACHE` (5 perces TTL) és `GRAPH_IN_FLIGHT` deduplikáció került be, valamint `&minimal_response` paraméterrel kéri le az előzményeket, így 8–15 kártyánál is kevesebb a backend/DB terhelés.
+* **Stabil SVG ID-k és láthatóság-kezelés:** kikerült a `Math.random()` az SVG definíciókból, a renderelési kulcs finomabban követi az élő horgony és a szellőztetési intervallumok változását, háttérben lévő fülön (`document.hidden`) pedig szünetel a frissítés.
+
 ### `v1.8.4`
 * **Javítás:** A config flow címkéinek / átláthatóságának javítása.
 
