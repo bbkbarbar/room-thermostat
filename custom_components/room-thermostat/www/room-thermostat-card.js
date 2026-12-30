@@ -23,10 +23,54 @@ const ACTION_LABELS = {
   fan: "Ventilátor",
 };
 
+const GRAPH_CACHE = new Map();
+const GRAPH_IN_FLIGHT = new Map();
+const GRAPH_CACHE_TTL_MS = 5 * 60 * 1000;
+const LIVE_ANCHOR_MAX_GAP_MS = 45 * 60 * 1000;
+
+let CARD_UID_SEQ = 0;
+
+function parseNumericState(stateObj, isClimate = false) {
+  if (!stateObj) return null;
+  const rawVal = isClimate
+    ? stateObj.attributes?.current_temperature
+    : stateObj.state;
+  if (
+    rawVal === undefined ||
+    rawVal === null ||
+    rawVal === "unavailable" ||
+    rawVal === "unknown"
+  ) {
+    return null;
+  }
+  const num = Number(rawVal);
+  if (Number.isNaN(num) || !Number.isFinite(num)) return null;
+  const tsRaw = stateObj.last_updated || stateObj.last_changed;
+  const ts = tsRaw ? new Date(tsRaw).getTime() : Date.now();
+  return { v: num, t: Number.isNaN(ts) ? Date.now() : ts };
+}
+
+function anchorSeriesWithLive(points, liveSample, maxGapMs = LIVE_ANCHOR_MAX_GAP_MS) {
+  if (!Array.isArray(points) || points.length === 0) {
+    return liveSample ? [{ ...liveSample, live: true }] : [];
+  }
+  if (!liveSample) return points;
+
+  const out = points.slice();
+  const last = out[out.length - 1];
+  if (liveSample.t > last.t && liveSample.t - last.t <= maxGapMs) {
+    out.push({ t: liveSample.t, v: liveSample.v, live: true });
+  } else if (liveSample.t >= last.t) {
+    out[out.length - 1] = { t: last.t, v: liveSample.v, live: true };
+  }
+  return out;
+}
+
 class RoomThermostatCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    this._uid = `rtc${++CARD_UID_SEQ}`;
     this._config = {};
     this._hass = null;
     this._renderedKey = null;
@@ -34,9 +78,29 @@ class RoomThermostatCard extends HTMLElement {
     this._humidityPoints = [];
     this._absHumidityPoints = [];
     this._ventIntervals = [];
+    this._ventOpenOngoing = false;
+    this._historyEndMs = 0;
     this._lastGraphFetch = 0;
-    this._fetchingGraph = false;
     this._graphFetchKey = null;
+    this._isVisible = true;
+    this._boundVisibilityChange = () => {
+      this._isVisible = !document.hidden;
+      if (this._isVisible && this._hass && this._config.show_graph) {
+        this._maybeFetchGraph();
+      }
+    };
+  }
+
+  connectedCallback() {
+    document.addEventListener("visibilitychange", this._boundVisibilityChange);
+    this._isVisible = !document.hidden;
+    if (this._hass && this._config.show_graph) {
+      this._maybeFetchGraph();
+    }
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener("visibilitychange", this._boundVisibilityChange);
   }
 
   static getConfigElement() {
@@ -93,7 +157,9 @@ class RoomThermostatCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    this._maybeFetchGraph();
+    if (this._isVisible) {
+      this._maybeFetchGraph();
+    }
     this._render();
   }
 
@@ -163,8 +229,21 @@ class RoomThermostatCard extends HTMLElement {
     return `${h} ó és ${m} p`;
   }
 
+  _applyHistoryPayload(payload, fetchKey, fetchedAt) {
+    this._graphPoints = payload.points;
+    this._humidityPoints = payload.humPoints;
+    this._absHumidityPoints = payload.absHumPoints;
+    this._ventIntervals = payload.ventIntervals;
+    this._ventOpenOngoing = payload.ventOpenOngoing;
+    this._historyEndMs = payload.historyEndMs;
+    this._graphFetchKey = fetchKey;
+    this._lastGraphFetch = fetchedAt;
+    this._renderedKey = null;
+    this._render();
+  }
+
   async _maybeFetchGraph() {
-    if (!this._config.show_graph || !this._hass || this._fetchingGraph) return;
+    if (!this._config.show_graph || !this._hass) return;
 
     const entity = this._getEntity();
     const targetEntity = this._config.graph_entity || this._config.entity;
@@ -175,17 +254,36 @@ class RoomThermostatCard extends HTMLElement {
     const absHumidityEntity = this._config.show_graph_absolute_humidity
       ? this._resolveAbsoluteHumidityEntity(entity)
       : null;
-    const hours = Number(this._config.graph_hours) > 0 ? Number(this._config.graph_hours) : 12;
-    const fetchKey = `${targetEntity}|${hours}|${needVent}|${humidityEntity || ""}|${absHumidityEntity || ""}`;
+    const hours =
+      Number(this._config.graph_hours) > 0 ? Number(this._config.graph_hours) : 12;
+    const fetchKey = `${targetEntity}|${hours}|${needVent}|${
+      humidityEntity || ""
+    }|${absHumidityEntity || ""}|${this._config.entity}`;
     const now = Date.now();
-    const refreshMs = 5 * 60 * 1000;
 
-    if (this._graphFetchKey === fetchKey && now - this._lastGraphFetch < refreshMs) {
+    const cached = GRAPH_CACHE.get(fetchKey);
+    if (cached && now - cached.fetchedAt < GRAPH_CACHE_TTL_MS) {
+      if (
+        this._graphFetchKey !== fetchKey ||
+        this._lastGraphFetch !== cached.fetchedAt
+      ) {
+        this._applyHistoryPayload(cached.payload, fetchKey, cached.fetchedAt);
+      }
       return;
     }
 
-    this._fetchingGraph = true;
-    this._graphFetchKey = fetchKey;
+    if (GRAPH_IN_FLIGHT.has(fetchKey)) {
+      try {
+        const shared = await GRAPH_IN_FLIGHT.get(fetchKey);
+        if (shared && this._hass) {
+          this._applyHistoryPayload(shared.payload, fetchKey, shared.fetchedAt);
+        }
+      } catch (_err) {
+        // Hibakezelés a kezdeményezőnél
+      }
+      return;
+    }
+
     const startMs = now - hours * 3600 * 1000;
     const start = new Date(startMs).toISOString();
 
@@ -195,106 +293,183 @@ class RoomThermostatCard extends HTMLElement {
     if (absHumidityEntity) entitySet.add(absHumidityEntity);
 
     const entities = Array.from(entitySet);
-    const url = `history/period/${start}?filter_entity_id=${encodeURIComponent(entities.join(","))}`;
+    const url = `history/period/${start}?filter_entity_id=${encodeURIComponent(
+      entities.join(",")
+    )}&minimal_response`;
 
-    try {
-      const resp = await this._hass.callApi("GET", url);
-      const lists = Array.isArray(resp) ? resp : [];
+    const requestPromise = (async () => {
+      try {
+        const resp = await this._hass.callApi("GET", url);
+        const lists = Array.isArray(resp) ? resp : [];
 
-      const findSeries = (id) =>
-        lists.find(
-          (arr) =>
-            Array.isArray(arr) &&
-            arr.some((item) => item && item.entity_id === id)
-        ) || [];
+        const findSeries = (id) =>
+          lists.find(
+            (arr) =>
+              Array.isArray(arr) &&
+              arr.some((item) => item && item.entity_id === id)
+          ) || [];
 
-      const tempSeries = findSeries(targetEntity);
-      const isClimate = targetEntity.startsWith("climate.");
-      const points = [];
+        const tempSeries = findSeries(targetEntity);
+        const isClimate = targetEntity.startsWith("climate.");
+        const points = [];
+        let maxTs = startMs;
 
-      for (const item of tempSeries) {
-        const ts = new Date(item.last_updated || item.last_changed).getTime();
-        if (Number.isNaN(ts)) continue;
-        const rawVal = isClimate ? item.attributes?.current_temperature : item.state;
-        if (rawVal === undefined || rawVal === null || rawVal === "unavailable" || rawVal === "unknown") {
-          continue;
-        }
-        const num = Number(rawVal);
-        if (!Number.isNaN(num)) {
-          points.push({ t: ts, v: num });
-        }
-      }
-
-      const humPoints = [];
-      if (humidityEntity) {
-        const humSeries = findSeries(humidityEntity);
-        for (const item of humSeries) {
+        for (const item of tempSeries) {
           const ts = new Date(item.last_updated || item.last_changed).getTime();
           if (Number.isNaN(ts)) continue;
-          const rawVal = item.state;
-          if (rawVal === undefined || rawVal === null || rawVal === "unavailable" || rawVal === "unknown") {
+          if (ts > maxTs) maxTs = ts;
+          const rawVal = isClimate ? item.attributes?.current_temperature : item.state;
+          if (
+            rawVal === undefined ||
+            rawVal === null ||
+            rawVal === "unavailable" ||
+            rawVal === "unknown"
+          ) {
             continue;
           }
           const num = Number(rawVal);
           if (!Number.isNaN(num)) {
-            humPoints.push({ t: ts, v: num });
+            points.push({ t: ts, v: num });
           }
         }
-      }
 
-      const absHumPoints = [];
-      if (absHumidityEntity) {
-        const absSeries = findSeries(absHumidityEntity);
-        for (const item of absSeries) {
-          const ts = new Date(item.last_updated || item.last_changed).getTime();
-          if (Number.isNaN(ts)) continue;
-          const rawVal = item.state;
-          if (rawVal === undefined || rawVal === null || rawVal === "unavailable" || rawVal === "unknown") {
-            continue;
-          }
-          const num = Number(rawVal);
-          if (!Number.isNaN(num)) {
-            absHumPoints.push({ t: ts, v: num });
+        const humPoints = [];
+        if (humidityEntity) {
+          const humSeries = findSeries(humidityEntity);
+          for (const item of humSeries) {
+            const ts = new Date(item.last_updated || item.last_changed).getTime();
+            if (Number.isNaN(ts)) continue;
+            if (ts > maxTs) maxTs = ts;
+            const rawVal = item.state;
+            if (
+              rawVal === undefined ||
+              rawVal === null ||
+              rawVal === "unavailable" ||
+              rawVal === "unknown"
+            ) {
+              continue;
+            }
+            const num = Number(rawVal);
+            if (!Number.isNaN(num)) {
+              humPoints.push({ t: ts, v: num });
+            }
           }
         }
-      }
 
-      const climateSeries = findSeries(this._config.entity);
-      const ventIntervals = [];
-      if (needVent) {
-        let openStart = null;
-        for (const item of climateSeries) {
-          const ts = new Date(item.last_updated || item.last_changed).getTime();
-          if (Number.isNaN(ts)) continue;
-          const isVent = item.attributes?.preset_mode === "ventilation";
-          if (isVent && openStart === null) {
-            openStart = Math.max(startMs, ts);
-          } else if (!isVent && openStart !== null) {
-            ventIntervals.push({ start: openStart, end: ts });
-            openStart = null;
+        const absHumPoints = [];
+        if (absHumidityEntity) {
+          const absSeries = findSeries(absHumidityEntity);
+          for (const item of absSeries) {
+            const ts = new Date(item.last_updated || item.last_changed).getTime();
+            if (Number.isNaN(ts)) continue;
+            if (ts > maxTs) maxTs = ts;
+            const rawVal = item.state;
+            if (
+              rawVal === undefined ||
+              rawVal === null ||
+              rawVal === "unavailable" ||
+              rawVal === "unknown"
+            ) {
+              continue;
+            }
+            const num = Number(rawVal);
+            if (!Number.isNaN(num)) {
+              absHumPoints.push({ t: ts, v: num });
+            }
           }
         }
-        if (openStart !== null) {
-          ventIntervals.push({ start: openStart, end: now });
-        }
-      }
 
-      this._graphPoints = points;
-      this._humidityPoints = humPoints;
-      this._absHumidityPoints = absHumPoints;
-      this._ventIntervals = ventIntervals;
-      this._lastGraphFetch = Date.now();
-      this._renderedKey = null;
-      this._render();
-    } catch (_err) {
-      this._graphPoints = [];
-      this._humidityPoints = [];
-      this._absHumidityPoints = [];
-      this._ventIntervals = [];
-      this._lastGraphFetch = Date.now();
-    } finally {
-      this._fetchingGraph = false;
+        const climateSeries = findSeries(this._config.entity);
+        const ventIntervals = [];
+        let ventOpenOngoing = false;
+        if (needVent) {
+          let openStart = null;
+          for (const item of climateSeries) {
+            const ts = new Date(item.last_updated || item.last_changed).getTime();
+            if (Number.isNaN(ts)) continue;
+            const isVent = item.attributes?.preset_mode === "ventilation";
+            if (isVent && openStart === null) {
+              openStart = Math.max(startMs, ts);
+            } else if (!isVent && openStart !== null) {
+              ventIntervals.push({ start: openStart, end: ts, ongoing: false });
+              openStart = null;
+            }
+          }
+          if (openStart !== null) {
+            ventIntervals.push({ start: openStart, end: now, ongoing: true });
+            ventOpenOngoing = true;
+          }
+        }
+
+        const payload = {
+          points,
+          humPoints,
+          absHumPoints,
+          ventIntervals,
+          ventOpenOngoing,
+          historyEndMs: maxTs,
+        };
+        const fetchedAt = Date.now();
+        GRAPH_CACHE.set(fetchKey, { payload, fetchedAt });
+        return { payload, fetchedAt };
+      } catch (_err) {
+        const payload = {
+          points: [],
+          humPoints: [],
+          absHumPoints: [],
+          ventIntervals: [],
+          ventOpenOngoing: false,
+          historyEndMs: now,
+        };
+        const fetchedAt = Date.now();
+        GRAPH_CACHE.set(fetchKey, { payload, fetchedAt });
+        return { payload, fetchedAt };
+      } finally {
+        GRAPH_IN_FLIGHT.delete(fetchKey);
+      }
+    })();
+
+    GRAPH_IN_FLIGHT.set(fetchKey, requestPromise);
+    const result = await requestPromise;
+    if (this._hass) {
+      this._applyHistoryPayload(result.payload, fetchKey, result.fetchedAt);
     }
+  }
+
+  _getAnchoredSeries(entity, humidityEntity, absHumidityEntity) {
+    const targetEntity = this._config.graph_entity || this._config.entity;
+    const isClimate = targetEntity.startsWith("climate.");
+    const liveTemp = parseNumericState(this._hass?.states?.[targetEntity], isClimate);
+    const points = anchorSeriesWithLive(this._graphPoints, liveTemp);
+
+    const liveHum = humidityEntity
+      ? parseNumericState(this._hass?.states?.[humidityEntity], false)
+      : null;
+    const humPoints = anchorSeriesWithLive(this._humidityPoints, liveHum);
+
+    const liveAbsHum = absHumidityEntity
+      ? parseNumericState(this._hass?.states?.[absHumidityEntity], false)
+      : null;
+    const absHumPoints = anchorSeriesWithLive(this._absHumidityPoints, liveAbsHum);
+
+    const now = Date.now();
+    const attrs = entity?.attributes || {};
+    const isCurrentlyVent =
+      attrs.preset_mode === "ventilation" ||
+      (Array.isArray(attrs.triggered_openings) && attrs.triggered_openings.length > 0);
+
+    const ventIntervals = this._ventIntervals.map((iv, idx) => {
+      if (idx === this._ventIntervals.length - 1 && (iv.ongoing || isCurrentlyVent)) {
+        return { start: iv.start, end: Math.max(iv.end, now), ongoing: true };
+      }
+      return iv;
+    });
+
+    if (this._config.show_graph_ventilation && isCurrentlyVent && ventIntervals.length === 0) {
+      ventIntervals.push({ start: now - 60 * 1000, end: now, ongoing: true });
+    }
+
+    return { points, humPoints, absHumPoints, ventIntervals };
   }
 
   _smoothSeries(pts, W, H, minTGlobal, spanTGlobal, preserveExtremes = true) {
@@ -303,7 +478,7 @@ class RoomThermostatCard extends HTMLElement {
     const maxT = pts[pts.length - 1].t;
     const spanT = maxT - minT || 1;
 
-    const bucketCount = Math.min(40, Math.max(12, Math.round(pts.length / 4)));
+    const bucketCount = Math.min(44, Math.max(14, Math.round(pts.length / 3)));
     const bucketSize = spanT / bucketCount;
     const smoothed = [];
 
@@ -317,21 +492,41 @@ class RoomThermostatCard extends HTMLElement {
     for (let i = 0; i < bucketCount; i++) {
       const bStart = minT + i * bucketSize;
       const bEnd = bStart + bucketSize;
-      const inBucket = pts.filter(
-        (p) => p.t >= bStart && (i === bucketCount - 1 ? p.t <= bEnd : p.t < bEnd)
-      );
-      if (inBucket.length > 0) {
-        const avgT = inBucket.reduce((s, p) => s + p.t, 0) / inBucket.length;
-        const avgV = inBucket.reduce((s, p) => s + p.v, 0) / inBucket.length;
-        const bMin = Math.min(...inBucket.map((p) => p.v));
-        const bMax = Math.max(...inBucket.map((p) => p.v));
+      let sumT = 0;
+      let sumV = 0;
+      let count = 0;
+      let bMin = Infinity;
+      let bMax = -Infinity;
 
-        let v = avgV;
+      for (let j = 0; j < pts.length; j++) {
+        const p = pts[j];
+        const inB = i === bucketCount - 1 ? p.t >= bStart && p.t <= bEnd : p.t >= bStart && p.t < bEnd;
+        if (inB) {
+          sumT += p.t;
+          sumV += p.v;
+          count++;
+          if (p.v < bMin) bMin = p.v;
+          if (p.v > bMax) bMax = p.v;
+        }
+      }
+
+      if (count > 0) {
+        let v = sumV / count;
         if (preserveExtremes) {
           if (bMin === rawMinV && bMax !== rawMaxV) v = bMin;
           else if (bMax === rawMaxV && bMin !== rawMinV) v = bMax;
         }
-        smoothed.push({ t: avgT, v });
+        smoothed.push({ t: sumT / count, v });
+      }
+    }
+
+    const lastRaw = pts[pts.length - 1];
+    if (smoothed.length >= 1 && lastRaw.live) {
+      const lastSmooth = smoothed[smoothed.length - 1];
+      if (Math.abs(lastSmooth.t - lastRaw.t) > 1000) {
+        smoothed.push(lastRaw);
+      } else {
+        smoothed[smoothed.length - 1] = lastRaw;
       }
     }
 
@@ -361,17 +556,24 @@ class RoomThermostatCard extends HTMLElement {
     const last = coords[coords.length - 1];
     linePath += ` T ${last.x.toFixed(1)},${last.y.toFixed(1)}`;
 
-    return { linePath, lo, hi, rangeV, data };
+    return { linePath, lo, hi, rangeV, data, lastCoord: last, lastPoint: data[data.length - 1] };
   }
 
-  _buildGraphSvg(hvacAction, hvacMode, attrs, hasHumiditySensor, hasAbsHumiditySensor) {
-    if (!this._config.show_graph || this._graphPoints.length < 2) {
+  _buildGraphSvg(
+    hvacAction,
+    hvacMode,
+    attrs,
+    hasHumiditySensor,
+    hasAbsHumiditySensor,
+    seriesBundle
+  ) {
+    if (!this._config.show_graph || !seriesBundle || seriesBundle.points.length < 2) {
       return "";
     }
 
     const W = 300;
     const H = 100;
-    const pts = this._graphPoints;
+    const { points: pts, humPoints, absHumPoints, ventIntervals } = seriesBundle;
     const minTGlobal = pts[0].t;
     const maxTGlobal = pts[pts.length - 1].t;
     const spanTGlobal = maxTGlobal - minTGlobal || 1;
@@ -379,7 +581,7 @@ class RoomThermostatCard extends HTMLElement {
     const tempGraph = this._smoothSeries(pts, W, H, minTGlobal, spanTGlobal, true);
     if (!tempGraph) return "";
 
-    const { linePath, lo, hi, rangeV } = tempGraph;
+    const { linePath, lo, hi, rangeV, lastCoord, lastPoint } = tempGraph;
     const areaPath = `${linePath} L ${W},${H} L 0,${H} Z`;
 
     const color =
@@ -395,29 +597,18 @@ class RoomThermostatCard extends HTMLElement {
     const lineOpacity = Number(this._config.graph_opacity ?? 0.35);
     const strokeOpacity = Math.min(1, lineOpacity + 0.1);
     const fillOpacity = Math.max(0, lineOpacity * 0.25);
-    const uid = Math.random().toString(36).slice(2, 8);
-    const gradId = `rt-grad-${uid}`;
-    const humGradId = `rt-hum-grad-${uid}`;
-    const absHumGradId = `rt-abshum-grad-${uid}`;
-    const ventGradId = `rt-vent-grad-${uid}`;
-    const ventHatchId = `rt-vent-hatch-${uid}`;
-    const ventClipId = `rt-vent-clip-${uid}`;
 
-    // Relatív páratartalom-grafikon (független az abszolút párától)
+    const gradId = `${this._uid}-grad`;
+    const humGradId = `${this._uid}-hum-grad`;
+    const absHumGradId = `${this._uid}-abshum-grad`;
+    const ventGradId = `${this._uid}-vent-grad`;
+    const ventHatchId = `${this._uid}-vent-hatch`;
+    const ventClipId = `${this._uid}-vent-clip`;
+    const ventBlurId = `${this._uid}-vent-blur`;
+
     let humSvg = "";
-    if (
-      this._config.show_graph_humidity &&
-      hasHumiditySensor &&
-      this._humidityPoints.length >= 2
-    ) {
-      const humGraph = this._smoothSeries(
-        this._humidityPoints,
-        W,
-        H,
-        minTGlobal,
-        spanTGlobal,
-        false
-      );
+    if (this._config.show_graph_humidity && hasHumiditySensor && humPoints.length >= 2) {
+      const humGraph = this._smoothSeries(humPoints, W, H, minTGlobal, spanTGlobal, false);
       if (humGraph) {
         const humColor = this._config.graph_humidity_color || "#00bcd4";
         const humStrokeOp = Math.min(0.95, Math.max(0.18, lineOpacity * 0.9));
@@ -429,21 +620,13 @@ class RoomThermostatCard extends HTMLElement {
       }
     }
 
-    // Abszolút páratartalom-grafikon (független a relatív párától)
     let absHumSvg = "";
     if (
       this._config.show_graph_absolute_humidity &&
       hasAbsHumiditySensor &&
-      this._absHumidityPoints.length >= 2
+      absHumPoints.length >= 2
     ) {
-      const absHumGraph = this._smoothSeries(
-        this._absHumidityPoints,
-        W,
-        H,
-        minTGlobal,
-        spanTGlobal,
-        false
-      );
+      const absHumGraph = this._smoothSeries(absHumPoints, W, H, minTGlobal, spanTGlobal, false);
       if (absHumGraph) {
         const absHumColor = this._config.graph_absolute_humidity_color || "#fdd835";
         const absStrokeOp = Math.min(0.95, Math.max(0.2, lineOpacity * 0.95));
@@ -455,15 +638,14 @@ class RoomThermostatCard extends HTMLElement {
       }
     }
 
-    // Visszamenőleges szellőztetési jelölés
     const ventStyle = this._config.graph_ventilation_style || "gradient";
     let extraDefs = "";
     let ventSvg = "";
     let ventLineOverlay = "";
 
-    if (this._config.show_graph_ventilation && this._ventIntervals.length > 0) {
+    if (this._config.show_graph_ventilation && ventIntervals.length > 0) {
       const rects = [];
-      for (const iv of this._ventIntervals) {
+      for (const iv of ventIntervals) {
         const x1 = Math.max(0, Math.min(W, ((iv.start - minTGlobal) / spanTGlobal) * W));
         const x2 = Math.max(0, Math.min(W, ((iv.end - minTGlobal) / spanTGlobal) * W));
         if (x2 > x1) {
@@ -504,7 +686,6 @@ class RoomThermostatCard extends HTMLElement {
           `;
           ventLineOverlay = `<path d="${linePath}" clip-path="url(#${ventClipId})" fill="none" stroke="#4fc3f7" stroke-opacity="${Math.min(1, strokeOpacity + 0.35)}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" />`;
         } else {
-          const ventBlurId = `rt-vent-blur-${uid}`;
           extraDefs += `
             <linearGradient id="${ventGradId}" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#4fc3f7" stop-opacity="0.72" />
@@ -515,7 +696,8 @@ class RoomThermostatCard extends HTMLElement {
               <feGaussianBlur in="SourceGraphic" stdDeviation="4 0" />
             </filter>
           `;
-          ventSvg = `<g filter="url(#${ventBlurId})">` +
+          ventSvg =
+            `<g filter="url(#${ventBlurId})">` +
             rects
               .map(
                 (r) =>
@@ -527,7 +709,6 @@ class RoomThermostatCard extends HTMLElement {
       }
     }
 
-    // Célhőmérséklet-vonalak
     let targetSvg = "";
     if (this._config.show_graph_target && hvacMode !== "off" && attrs) {
       const yForTemp = (val) => {
@@ -560,6 +741,11 @@ class RoomThermostatCard extends HTMLElement {
       }
     }
 
+    const liveDotSvg =
+      lastCoord && lastPoint?.live
+        ? `<circle cx="${lastCoord.x.toFixed(1)}" cy="${lastCoord.y.toFixed(1)}" r="2.6" fill="${color}" fill-opacity="${Math.min(1, strokeOpacity + 0.25).toFixed(2)}" />`
+        : "";
+
     const humColor = this._config.graph_humidity_color || "#00bcd4";
     const humFillOp = Math.max(0.03, lineOpacity * 0.14);
     const absHumColor = this._config.graph_absolute_humidity_color || "#fdd835";
@@ -589,6 +775,7 @@ class RoomThermostatCard extends HTMLElement {
         <path d="${areaPath}" fill="url(#${gradId})" />
         <path d="${linePath}" fill="none" stroke="${color}" stroke-opacity="${strokeOpacity}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
         ${ventLineOverlay}
+        ${liveDotSvg}
       </svg>
     `;
   }
@@ -705,8 +892,14 @@ class RoomThermostatCard extends HTMLElement {
     return rows;
   }
 
-  _computeRenderKey(entity, rows, hasHumiditySensor, hasAbsHumiditySensor) {
+  _computeRenderKey(entity, rows, hasHumiditySensor, hasAbsHumiditySensor, seriesBundle) {
     const attrs = entity.attributes;
+    const pts = seriesBundle?.points || [];
+    const lastPt = pts.length ? pts[pts.length - 1] : null;
+    const lastVent = seriesBundle?.ventIntervals?.length
+      ? seriesBundle.ventIntervals[seriesBundle.ventIntervals.length - 1]
+      : null;
+
     return JSON.stringify([
       entity.state,
       attrs.hvac_action,
@@ -739,11 +932,12 @@ class RoomThermostatCard extends HTMLElement {
       this._config.graph_ventilation_style,
       this._config.graph_opacity,
       this._config.graph_color,
-      this._graphPoints.length,
-      this._humidityPoints.length,
-      this._absHumidityPoints.length,
-      this._ventIntervals.length,
-      this._graphPoints.length ? this._graphPoints[this._graphPoints.length - 1].t : 0,
+      pts.length,
+      lastPt ? `${Math.round(lastPt.t / 30000)}:${lastPt.v}` : "",
+      seriesBundle?.humPoints?.length || 0,
+      seriesBundle?.absHumPoints?.length || 0,
+      seriesBundle?.ventIntervals?.length || 0,
+      lastVent && lastVent.ongoing ? Math.round(lastVent.end / 60000) : 0,
       rows,
     ]);
   }
@@ -768,11 +962,16 @@ class RoomThermostatCard extends HTMLElement {
     const absHumidityEntity = this._resolveAbsoluteHumidityEntity(entity);
     const hasAbsHumiditySensor = Boolean(absHumidityEntity);
     const rows = this._buildSensorRows(entity);
+    const seriesBundle = this._config.show_graph
+      ? this._getAnchoredSeries(entity, humidityEntity, absHumidityEntity)
+      : null;
+
     const renderKey = this._computeRenderKey(
       entity,
       rows,
       hasHumiditySensor,
-      hasAbsHumiditySensor
+      hasAbsHumiditySensor,
+      seriesBundle
     );
     if (this._renderedKey === renderKey) {
       return;
@@ -1080,7 +1279,8 @@ class RoomThermostatCard extends HTMLElement {
             hvacMode,
             attrs,
             hasHumiditySensor,
-            hasAbsHumiditySensor
+            hasAbsHumiditySensor,
+            seriesBundle
           )}
           ${
             this._config.show_header
@@ -1089,7 +1289,9 @@ class RoomThermostatCard extends HTMLElement {
                    <span style="flex:1;">${name}</span>
                    ${
                      isVentOpen
-                       ? `<span class="vent-badge" title="Szellőztetés aktív${openList.length ? ": " + openList.join(", ") : ""}">
+                       ? `<span class="vent-badge" title="Szellőztetés aktív${
+                           openList.length ? ": " + openList.join(", ") : ""
+                         }">
                             <ha-icon icon="mdi:window-open-variant"></ha-icon>
                             ${openList.length > 1 ? `<span>${openList.length}</span>` : ""}
                           </span>`
