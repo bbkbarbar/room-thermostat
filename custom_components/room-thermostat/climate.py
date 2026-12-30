@@ -432,6 +432,10 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 if parsed is not None:
                     self._last_switch_time = parsed
 
+            prev_vent = attrs.get("preset_before_ventilation")
+            if prev_vent in self._enabled_presets:
+                self._preset_before_ventilation = prev_vent
+
         # Szenzorok kezdeti beolvasása
         self._update_sensor_values()
 

@@ -220,6 +220,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.8.6` (2026-12-30)
+* **Szellőztetés előtti preset megőrzése újraindításkor:** a `RestoreEntity` visszaállítás során az `async_added_to_hass()`-ban már a `preset_before_ventilation` attribútumot is visszatölti, így ha szellőztetés közben indul újra a Home Assistant, az ablakok bezárása után továbbra is helyesen áll vissza az előző preset.
+
 ### `v1.8.5` (2026-12-30)
 #### Javítások:
 * **Élő végpont-horgony a grafikonon:** a 5 perces előzmény-cache megőrzése mellett a jobb széli mintát (`_anchorSeriesWithLive`) az aktuális `hass.states` hőmérséklet- és páraértékeihez igazítja, így fűtési ciklus végén nem lóg le a görbe, és élő pont esetén apró végpontjelölőt is kirajzol.
