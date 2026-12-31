@@ -23,12 +23,41 @@ const ACTION_LABELS = {
   fan: "Ventilátor",
 };
 
+const DEFAULT_HEATING_BG = "rgba(235, 141, 26, 0.3)";
+const DEFAULT_COOLING_BG = "rgba(33, 150, 243, 0.3)";
+
+// Világos témában: krém/tejfehér áttetsző alap + meleg narancsos / hűvös kékes réteg
+const DEFAULT_LIGHT_HEATING_BG =
+  "linear-gradient(180deg, rgba(255, 246, 234, 0.88) 0%, rgba(255, 224, 184, 0.84) 100%), rgba(235, 141, 26, 0.22)";
+const DEFAULT_LIGHT_COOLING_BG =
+  "linear-gradient(180deg, rgba(238, 247, 255, 0.88) 0%, rgba(205, 231, 255, 0.84) 100%), rgba(33, 150, 243, 0.22)";
+
 const GRAPH_CACHE = new Map();
 const GRAPH_IN_FLIGHT = new Map();
 const GRAPH_CACHE_TTL_MS = 5 * 60 * 1000;
 const LIVE_ANCHOR_MAX_GAP_MS = 45 * 60 * 1000;
 
 let CARD_UID_SEQ = 0;
+
+function parseCssColorLuminance(cssColor) {
+  if (!cssColor || typeof cssColor !== "string") return null;
+  const s = cssColor.trim().toLowerCase();
+  if (s === "transparent" || s === "initial" || s === "inherit") return null;
+  const m = s.match(
+    /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.%]+))?\s*\)/
+  );
+  if (!m) return null;
+  let alpha = 1;
+  if (m[4] !== undefined) {
+    alpha = m[4].endsWith("%") ? Number(m[4].slice(0, -1)) / 100 : Number(m[4]);
+  }
+  if (!Number.isFinite(alpha) || alpha < 0.15) return null;
+  const r = Number(m[1]);
+  const g = Number(m[2]);
+  const b = Number(m[3]);
+  if ([r, g, b].some((v) => !Number.isFinite(v))) return null;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
 
 function parseNumericState(stateObj, isClimate = false) {
   if (!stateObj) return null;
@@ -83,17 +112,30 @@ class RoomThermostatCard extends HTMLElement {
     this._lastGraphFetch = 0;
     this._graphFetchKey = null;
     this._isVisible = true;
+    this._isDark = true;
+    this._themeObserver = null;
+    this._rafThemeId = null;
+    this._mediaQuery =
+      typeof window !== "undefined" && window.matchMedia
+        ? window.matchMedia("(prefers-color-scheme: dark)")
+        : null;
+    this._boundMediaChange = () => this._scheduleThemeSync();
     this._boundVisibilityChange = () => {
       this._isVisible = !document.hidden;
       if (this._isVisible && this._hass && this._config.show_graph) {
         this._maybeFetchGraph();
+      }
+      if (this._isVisible) {
+        this._scheduleThemeSync();
       }
     };
   }
 
   connectedCallback() {
     document.addEventListener("visibilitychange", this._boundVisibilityChange);
+    this._startThemeObservers();
     this._isVisible = !document.hidden;
+    this._scheduleThemeSync();
     if (this._hass && this._config.show_graph) {
       this._maybeFetchGraph();
     }
@@ -101,6 +143,87 @@ class RoomThermostatCard extends HTMLElement {
 
   disconnectedCallback() {
     document.removeEventListener("visibilitychange", this._boundVisibilityChange);
+    if (this._themeObserver) {
+      this._themeObserver.disconnect();
+      this._themeObserver = null;
+    }
+    if (this._mediaQuery?.removeEventListener) {
+      this._mediaQuery.removeEventListener("change", this._boundMediaChange);
+    }
+    if (this._rafThemeId !== null) {
+      cancelAnimationFrame(this._rafThemeId);
+      this._rafThemeId = null;
+    }
+  }
+
+  _startThemeObservers() {
+    if (!this._themeObserver && typeof MutationObserver !== "undefined") {
+      this._themeObserver = new MutationObserver(() => this._scheduleThemeSync());
+      const targets = [document.documentElement, document.body].filter(Boolean);
+      targets.forEach((el) => {
+        this._themeObserver.observe(el, {
+          attributes: true,
+          attributeFilter: ["style", "class", "data-theme"],
+        });
+      });
+    }
+    if (this._mediaQuery?.addEventListener) {
+      this._mediaQuery.addEventListener("change", this._boundMediaChange);
+    }
+  }
+
+  _scheduleThemeSync() {
+    if (this._rafThemeId !== null) return;
+    this._rafThemeId = requestAnimationFrame(() => {
+      this._rafThemeId = null;
+      this._syncThemeState();
+    });
+  }
+
+  _detectDisplayedDarkTheme() {
+    const override = String(this._config?.theme || "auto").toLowerCase();
+    if (override === "dark") return true;
+    if (override === "light") return false;
+
+    const cardEl = this.shadowRoot?.querySelector("ha-card");
+    const probeTargets = [cardEl, this, document.body, document.documentElement].filter(
+      Boolean
+    );
+
+    for (const el of probeTargets) {
+      const cs = getComputedStyle(el);
+      const fgLum = parseCssColorLuminance(cs.color);
+      if (fgLum !== null) {
+        return fgLum > 0.55;
+      }
+    }
+
+    for (const el of probeTargets) {
+      const cs = getComputedStyle(el);
+      const bgLum = parseCssColorLuminance(cs.backgroundColor);
+      if (bgLum !== null) {
+        return bgLum < 0.5;
+      }
+    }
+
+    if (typeof this._hass?.themes?.darkMode === "boolean") {
+      return this._hass.themes.darkMode;
+    }
+
+    return this._mediaQuery?.matches ?? true;
+  }
+
+  _syncThemeState() {
+    const nextDark = this._detectDisplayedDarkTheme();
+    const cardEl = this.shadowRoot?.querySelector("ha-card");
+    if (cardEl) {
+      cardEl.dataset.theme = nextDark ? "dark" : "light";
+    }
+    if (nextDark !== this._isDark) {
+      this._isDark = nextDark;
+      this._renderedKey = null;
+      this._render();
+    }
   }
 
   static getConfigElement() {
@@ -130,6 +253,7 @@ class RoomThermostatCard extends HTMLElement {
       show_action: true,
       font_scale: 1,
       force_row: "auto", // "auto" | true | false
+      theme: "auto", // "auto" | "dark" | "light"
       show_graph: false,
       show_graph_target: false,
       show_graph_ventilation: false,
@@ -140,10 +264,12 @@ class RoomThermostatCard extends HTMLElement {
       graph_ventilation_style: "gradient", // "gradient" | "bar" | "hatched" | "line"
       graph_hours: 12,
       graph_opacity: 0.35,
-      heating_bg: "rgba(235, 141, 26, 0.3)",
+      heating_bg: DEFAULT_HEATING_BG,
       heating_border: "2px solid #eb8d1a",
-      cooling_bg: "rgba(33, 150, 243, 0.3)",
+      light_heating_bg: DEFAULT_LIGHT_HEATING_BG,
+      cooling_bg: DEFAULT_COOLING_BG,
       cooling_border: "2px solid #2196F3",
+      light_cooling_bg: DEFAULT_LIGHT_COOLING_BG,
       idle_border: "1px solid var(--divider-color, rgba(255, 255, 255, 0.12))",
       ...config,
     };
@@ -153,6 +279,7 @@ class RoomThermostatCard extends HTMLElement {
       this._maybeFetchGraph();
       this._render();
     }
+    this._scheduleThemeSync();
   }
 
   set hass(hass) {
@@ -161,6 +288,21 @@ class RoomThermostatCard extends HTMLElement {
       this._maybeFetchGraph();
     }
     this._render();
+    this._scheduleThemeSync();
+  }
+
+  _resolveCardBackground(hvacAction, isDark) {
+    if (hvacAction === "heating") {
+      return isDark
+        ? this._config.heating_bg || DEFAULT_HEATING_BG
+        : this._config.light_heating_bg || DEFAULT_LIGHT_HEATING_BG;
+    }
+    if (hvacAction === "cooling") {
+      return isDark
+        ? this._config.cooling_bg || DEFAULT_COOLING_BG
+        : this._config.light_cooling_bg || DEFAULT_LIGHT_COOLING_BG;
+    }
+    return "var(--ha-card-background, var(--card-background-color, rgba(30, 30, 30, 0.55)))";
   }
 
   getCardSize() {
@@ -892,7 +1034,7 @@ class RoomThermostatCard extends HTMLElement {
     return rows;
   }
 
-  _computeRenderKey(entity, rows, hasHumiditySensor, hasAbsHumiditySensor, seriesBundle) {
+  _computeRenderKey(entity, rows, hasHumiditySensor, hasAbsHumiditySensor, seriesBundle, isDark) {
     const attrs = entity.attributes;
     const pts = seriesBundle?.points || [];
     const lastPt = pts.length ? pts[pts.length - 1] : null;
@@ -901,6 +1043,8 @@ class RoomThermostatCard extends HTMLElement {
       : null;
 
     return JSON.stringify([
+      isDark,
+      this._config.theme,
       entity.state,
       attrs.hvac_action,
       attrs.preset_mode,
@@ -932,6 +1076,10 @@ class RoomThermostatCard extends HTMLElement {
       this._config.graph_ventilation_style,
       this._config.graph_opacity,
       this._config.graph_color,
+      this._config.heating_bg,
+      this._config.light_heating_bg,
+      this._config.cooling_bg,
+      this._config.light_cooling_bg,
       pts.length,
       lastPt ? `${Math.round(lastPt.t / 30000)}:${lastPt.v}` : "",
       seriesBundle?.humPoints?.length || 0,
@@ -956,6 +1104,7 @@ class RoomThermostatCard extends HTMLElement {
       return;
     }
 
+    const isDark = this._isDark;
     const attrs = entity.attributes;
     const humidityEntity = this._resolveHumidityEntity(entity);
     const hasHumiditySensor = Boolean(humidityEntity);
@@ -971,7 +1120,8 @@ class RoomThermostatCard extends HTMLElement {
       rows,
       hasHumiditySensor,
       hasAbsHumiditySensor,
-      seriesBundle
+      seriesBundle,
+      isDark
     );
     if (this._renderedKey === renderKey) {
       return;
@@ -1006,12 +1156,7 @@ class RoomThermostatCard extends HTMLElement {
       : [];
     const isVentOpen = openList.length > 0 || presetMode === "ventilation";
 
-    const cardBg =
-      hvacAction === "heating"
-        ? this._config.heating_bg
-        : hvacAction === "cooling"
-        ? this._config.cooling_bg
-        : "var(--ha-card-background, var(--card-background-color, rgba(30, 30, 30, 0.55)))";
+    const cardBg = this._resolveCardBackground(hvacAction, isDark);
 
     const cardBorder = isVentOpen
       ? "2px dashed #4fc3f7"
@@ -1038,8 +1183,8 @@ class RoomThermostatCard extends HTMLElement {
           border-radius: var(--ha-card-border-radius, 12px);
           color: var(--primary-text-color);
           padding: 14px 12px 12px 12px;
-          backdrop-filter: blur(8px);
-          -webkit-backdrop-filter: blur(8px);
+          backdrop-filter: ${isDark ? "blur(8px)" : "blur(4px)"};
+          -webkit-backdrop-filter: ${isDark ? "blur(8px)" : "blur(4px)"};
           transition: background 0.25s ease, border-color 0.25s ease;
           box-sizing: border-box;
           overflow: hidden;
@@ -1272,7 +1417,7 @@ class RoomThermostatCard extends HTMLElement {
         }
       </style>
 
-      <ha-card>
+      <ha-card data-theme="${isDark ? "dark" : "light"}">
         <div class="top-area">
           ${this._buildGraphSvg(
             hvacAction,
@@ -1471,6 +1616,7 @@ class RoomThermostatCardEditor extends HTMLElement {
     const c = this._config || {};
     const ventStyle = c.graph_ventilation_style || "gradient";
     const forceRow = c.force_row ?? "auto";
+    const themeMode = c.theme || "auto";
     const humColor = c.graph_humidity_color || "#00bcd4";
     const humColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(humColor) ? humColor : "#00bcd4";
     const absHumColor = c.graph_absolute_humidity_color || "#fdd835";
@@ -1511,6 +1657,13 @@ class RoomThermostatCardEditor extends HTMLElement {
             <option value="auto" ${forceRow === "auto" ? "selected" : ""}>auto</option>
             <option value="true" ${forceRow === true ? "selected" : ""}>true (mindig sor)</option>
             <option value="false" ${forceRow === false ? "selected" : ""}>false (mindig oszlop)</option>
+          </select>
+        </label>
+        <label>Téma (theme)
+          <select data-k="theme">
+            <option value="auto" ${themeMode === "auto" ? "selected" : ""}>auto</option>
+            <option value="light" ${themeMode === "light" ? "selected" : ""}>light</option>
+            <option value="dark" ${themeMode === "dark" ? "selected" : ""}>dark</option>
           </select>
         </label>
         <label>Lépésköz (°C)
@@ -1562,8 +1715,14 @@ class RoomThermostatCardEditor extends HTMLElement {
         <label>Fűtés háttér
           <input data-k="heating_bg" value="${c.heating_bg || ""}">
         </label>
+        <label>Fűtés háttér (világos)
+          <input data-k="light_heating_bg" value="${c.light_heating_bg || ""}">
+        </label>
         <label>Hűtés háttér
           <input data-k="cooling_bg" value="${c.cooling_bg || ""}">
+        </label>
+        <label>Hűtés háttér (világos)
+          <input data-k="light_cooling_bg" value="${c.light_cooling_bg || ""}">
         </label>
       </div>
     `;

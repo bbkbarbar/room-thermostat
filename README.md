@@ -225,6 +225,14 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+## `v1.9.7` (2026-12-31)
+### Hozzáadva
+  - Témafelismerés átvétele a climate-list-card mintájára: MutationObserver (a documentElement és body style, class, data-theme attribútumain), matchMedia eseményfigyelő és requestAnimationFrame-re ütemezett _syncThemeState() szinkronizálás hozzáadva.
+  - Luminancia-alapú témadetektálás: a _detectDisplayedDarkTheme() a ténylegesen alkalmazott color (majd backgroundColor) luminanciáját vizsgálja, hass.themes.darkMode és prefers-color-scheme fallback mellett.
+  - Világos témás fűtés/hűtés kiemelés: bevezetve a DEFAULT_LIGHT_HEATING_BG és DEFAULT_LIGHT_COOLING_BG kétrétegű (világos alap + színezett réteg) hátterek, hogy a narancssárgás/kékes kiemelés áttetszőség mellett is olvasható maradjon világos témában; sötét témában a heating_bg / cooling_bg viselkedés változatlan.
+  - Témaváltás-érzékeny renderelés: a data-theme attribútum és a _computeRenderKey() kulcsba bekerült az isDark és this._config.theme állapot, a backdrop-filter pedig világos témában blur(4px)-ra mérséklődött.
+  - Konfiguráció és vizuális editor: hozzáadva a theme (auto | light | dark), light_heating_bg és light_cooling_bg beállítások a setConfig() alapértékeihez és a RoomThermostatCardEditor űrlapjához.
+
 ## `v1.9.5` (2026-12-31)
 ### Hozzáadva
 - `icons.json` fájl a `room_thermostat` preset-állapotaihoz (`mdi:window-open-variant`, `mdi:weather-night`, `mdi:thermostat`, `mdi:leaf`, `mdi:account-arrow-right`, `mdi:fire`).
@@ -239,13 +247,7 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ### Megjegyzések
 - A `climate` More Info menüjében a Home Assistant frontend-verziójától függően előfordulhat, hogy az egyéni preset-ikonok helyett továbbra is pont jelenik meg; a frissítés után teljes újraindítás és `Ctrl+F5` javasolt.
 
-## [1.9.4] - 2026-12-31
-### Javítva
-- A `RoomThermostatEntity` (`climate.py`) megkapta a `_attr_translation_key = "room_thermostat"` beállítást, így az egyedi preset-állapotok (`ventilation`, `night`, `boost`, `eco`, `away`, `none`) fordításai helyesen illeszkednek a `translations/*.json` fájlokhoz.
-- A `NightScheduleSwitch` (`switch.py`) megkapta a `_attr_translation_key` (`auto_night_start`, `auto_night_end`) beállítást, hogy a kapcsoló-entitások nevei következetesen a nyelvi fájlokból jöjjenek.
-- Egységesítve lett a `translations/hu.json` és `translations/en.json` az `entity.switch.auto_night_start` és `entity.switch.auto_night_end` kulcsokkal a meglévő `entity.climate.room_thermostat.state_attributes.preset_mode.state` definíciók mellett.
-
-### `v1.9.4` (2026-12-31)
+## `v1.9.4` (2026-12-31)
 ### Javítva
 - A `RoomThermostatEntity` (`climate.py`) megkapta a `_attr_translation_key = "room_thermostat"` beállítást, így az egyedi preset-állapotok (`ventilation`, `night`, `boost`, `eco`, `away`, `none`) fordításai helyesen illeszkednek a `translations/*.json` fájlokhoz.
 - A `NightScheduleSwitch` (`switch.py`) megkapta a `_attr_translation_key` (`auto_night_start`, `auto_night_end`) beállítást, hogy a kapcsoló-entitások nevei következetesen a nyelvi fájlokból jöjjenek.
