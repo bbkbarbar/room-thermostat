@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 
-PLATFORMS: list[Platform] = [Platform.CLIMATE]
+PLATFORMS: list[Platform] = [Platform.CLIMATE, Platform.SWITCH]
 
 CARD_URL = "/room_thermostat/room-thermostat-card.js"
 CARD_FILE = Path(__file__).parent / "www" / "room-thermostat-card.js"
