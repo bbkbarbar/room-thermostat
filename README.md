@@ -51,7 +51,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 * **Nyílászáró-figyelés ablakonként / ajtónként (ha a `Szellőztetés` preset engedélyezve van):**
   * Egy vagy több `binary_sensor` megadása **külön nyitási** és **zárási** késleltetéssel (hány perc után váltson `Szellőztetés` módra, az ablak(ok) bezárása után hány perccel álljon vissza).
   * Megjegyzi a szellőztetés előtti presetet (`preset_before_ventilation`), és ablakzárás után arra áll vissza (az éjszakai ütemezéssel is összhangban).
-
+* **Visszamenőleges fűtés/hűtés aktivitás-sáv (`show_graph_hvac_action: true`):** a grafikon legalsó, vékony idővonalában jelzi, mikor volt ténylegesen aktív a `heating` vagy `cooling` kimenet (élő horgonyzással, testreszabható színekkel: `graph_heating_color`, `graph_cooling_color`).
 ---
 
 ## Telepítés HACS-on keresztül
@@ -139,6 +139,9 @@ heating_border: "2px solid #F44336"
 cooling_bg: "rgba(73, 109, 171, 0.45)"
 cooling_border: "2px solid #2196F3"
 idle_border: "1px solid rgba(255, 255, 255, 0.15)"
+show_graph_hvac_action: true
+graph_heating_color: "#ff7043"
+graph_cooling_color: "#2196f3"
 sensors:
   - name: Szellőztetés
     entity: sensor.nappali_szelloztetes
@@ -184,6 +187,12 @@ sensors:
 | `cooling_bg` | Nem | `rgba(33, 150, 243, 0.3)` | Háttérszín aktív hűtés közben. |
 | `cooling_border` | Nem | `2px solid #2196F3` | Keret aktív hűtés közben. |
 | `idle_border` | Nem | `1px solid var(--divider-color, rgba(255, 255, 255, 0.12))` | Keret készenléti / kikapcsolt állapotban. |
+| `show_graph_hvac_action` | Nem | `false` | Visszamenőleges fűtés/hűtés kimenet-aktivitás jelzése vékony alsó sávban a grafikonon. |
+| `graph_heating_color` | Nem | `"#ff7043"` | A fűtési aktivitás-sáv színe a grafikon alján (HEX vagy CSS szín). |
+| `graph_cooling_color` | Nem | `"#2196f3"` | A hűtési aktivitás-sáv színe a grafikon alján (HEX vagy CSS szín). |
+| `theme` | Nem | `"auto"` | Témafelismerés módja: `"auto"` (DOM-luminancia alapú), `"light"` vagy `"dark"`. |
+| `light_heating_bg` | Nem | *krém/narancs réteg* | Háttér aktív fűtés közben világos témában. |
+| `light_cooling_bg` | Nem | *világoskék réteg* | Háttér aktív hűtés közben világos témában. |
 
 ---
 
@@ -224,6 +233,11 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+## `v1.9.8` (2026-12-31)
+### Hozzáadva
+  - Visszamenőleges fűtés/hűtés kimenet-aktivitás sáv (`show_graph_hvac_action`) a grafikon alján, élő horgonyzással és azonos `history/period` lekérésben feldolgozott `hvac_action` intervallumokkal.
+  - Testreszabható `graph_heating_color` (`#ff7043`) és `graph_cooling_color` (`#2196f3`) opciók, színválasztóval és HEX-mezővel a vizuális kártyaszerkesztőben.
 
 ## `v1.9.7` (2026-12-31)
 ### Hozzáadva

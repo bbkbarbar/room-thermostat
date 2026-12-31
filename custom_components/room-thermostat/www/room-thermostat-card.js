@@ -108,6 +108,7 @@ class RoomThermostatCard extends HTMLElement {
     this._absHumidityPoints = [];
     this._ventIntervals = [];
     this._ventOpenOngoing = false;
+    this._actionIntervals = [];
     this._historyEndMs = 0;
     this._lastGraphFetch = 0;
     this._graphFetchKey = null;
@@ -239,6 +240,9 @@ class RoomThermostatCard extends HTMLElement {
       graph_humidity_color: "#00bcd4",
       show_graph_absolute_humidity: false,
       graph_absolute_humidity_color: "#fdd835",
+      show_graph_hvac_action: false,
+      graph_heating_color: "#ff7043",
+      graph_cooling_color: "#2196f3",
     };
   }
 
@@ -261,6 +265,9 @@ class RoomThermostatCard extends HTMLElement {
       graph_humidity_color: "#00bcd4",
       show_graph_absolute_humidity: false,
       graph_absolute_humidity_color: "#fdd835",
+      show_graph_hvac_action: false,
+      graph_heating_color: "#ff7043",
+      graph_cooling_color: "#2196f3",
       graph_ventilation_style: "gradient", // "gradient" | "bar" | "hatched" | "line"
       graph_hours: 12,
       graph_opacity: 0.35,
@@ -377,6 +384,7 @@ class RoomThermostatCard extends HTMLElement {
     this._absHumidityPoints = payload.absHumPoints;
     this._ventIntervals = payload.ventIntervals;
     this._ventOpenOngoing = payload.ventOpenOngoing;
+    this._actionIntervals = payload.actionIntervals || [];
     this._historyEndMs = payload.historyEndMs;
     this._graphFetchKey = fetchKey;
     this._lastGraphFetch = fetchedAt;
@@ -390,6 +398,7 @@ class RoomThermostatCard extends HTMLElement {
     const entity = this._getEntity();
     const targetEntity = this._config.graph_entity || this._config.entity;
     const needVent = Boolean(this._config.show_graph_ventilation);
+    const needAction = Boolean(this._config.show_graph_hvac_action);
     const humidityEntity = this._config.show_graph_humidity
       ? this._resolveHumidityEntity(entity)
       : null;
@@ -398,7 +407,7 @@ class RoomThermostatCard extends HTMLElement {
       : null;
     const hours =
       Number(this._config.graph_hours) > 0 ? Number(this._config.graph_hours) : 12;
-    const fetchKey = `${targetEntity}|${hours}|${needVent}|${
+    const fetchKey = `${targetEntity}|${hours}|${needVent}|${needAction}|${
       humidityEntity || ""
     }|${absHumidityEntity || ""}|${this._config.entity}`;
     const now = Date.now();
@@ -430,7 +439,7 @@ class RoomThermostatCard extends HTMLElement {
     const start = new Date(startMs).toISOString();
 
     const entitySet = new Set([targetEntity]);
-    if (needVent) entitySet.add(this._config.entity);
+    if (needVent || needAction) entitySet.add(this._config.entity);
     if (humidityEntity) entitySet.add(humidityEntity);
     if (absHumidityEntity) entitySet.add(absHumidityEntity);
 
@@ -543,12 +552,54 @@ class RoomThermostatCard extends HTMLElement {
           }
         }
 
+        const actionIntervals = [];
+        if (needAction) {
+          let activeAction = null;
+          let activeStart = null;
+          for (const item of climateSeries) {
+            const ts = new Date(item.last_updated || item.last_changed).getTime();
+            if (Number.isNaN(ts)) continue;
+            const act = item.attributes?.hvac_action;
+            const isHeatOrCool = act === "heating" || act === "cooling";
+            if (isHeatOrCool && activeAction !== act) {
+              if (activeAction !== null && activeStart !== null) {
+                actionIntervals.push({
+                  start: activeStart,
+                  end: ts,
+                  action: activeAction,
+                  ongoing: false,
+                });
+              }
+              activeAction = act;
+              activeStart = Math.max(startMs, ts);
+            } else if (!isHeatOrCool && act !== undefined && activeAction !== null) {
+              actionIntervals.push({
+                start: activeStart,
+                end: ts,
+                action: activeAction,
+                ongoing: false,
+              });
+              activeAction = null;
+              activeStart = null;
+            }
+          }
+          if (activeAction !== null && activeStart !== null) {
+            actionIntervals.push({
+              start: activeStart,
+              end: now,
+              action: activeAction,
+              ongoing: true,
+            });
+          }
+        }
+
         const payload = {
           points,
           humPoints,
           absHumPoints,
           ventIntervals,
           ventOpenOngoing,
+          actionIntervals,
           historyEndMs: maxTs,
         };
         const fetchedAt = Date.now();
@@ -561,6 +612,7 @@ class RoomThermostatCard extends HTMLElement {
           absHumPoints: [],
           ventIntervals: [],
           ventOpenOngoing: false,
+          actionIntervals: [],
           historyEndMs: now,
         };
         const fetchedAt = Date.now();
@@ -611,7 +663,31 @@ class RoomThermostatCard extends HTMLElement {
       ventIntervals.push({ start: now - 60 * 1000, end: now, ongoing: true });
     }
 
-    return { points, humPoints, absHumPoints, ventIntervals };
+    const liveAction =
+      attrs.hvac_action === "heating" || attrs.hvac_action === "cooling"
+        ? attrs.hvac_action
+        : null;
+
+    const actionIntervals = this._actionIntervals.map((iv, idx) => {
+      if (
+        idx === this._actionIntervals.length - 1 &&
+        (iv.ongoing || iv.action === liveAction)
+      ) {
+        return { ...iv, end: Math.max(iv.end, now), ongoing: true };
+      }
+      return iv;
+    });
+
+    if (this._config.show_graph_hvac_action && liveAction && actionIntervals.length === 0) {
+      actionIntervals.push({
+        start: now - 60 * 1000,
+        end: now,
+        action: liveAction,
+        ongoing: true,
+      });
+    }
+
+    return { points, humPoints, absHumPoints, ventIntervals, actionIntervals };
   }
 
   _smoothSeries(pts, W, H, minTGlobal, spanTGlobal, preserveExtremes = true) {
@@ -715,7 +791,8 @@ class RoomThermostatCard extends HTMLElement {
 
     const W = 300;
     const H = 100;
-    const { points: pts, humPoints, absHumPoints, ventIntervals } = seriesBundle;
+    const { points: pts, humPoints, absHumPoints, ventIntervals, actionIntervals } =
+      seriesBundle;
     const minTGlobal = pts[0].t;
     const maxTGlobal = pts[pts.length - 1].t;
     const spanTGlobal = maxTGlobal - minTGlobal || 1;
@@ -851,6 +928,24 @@ class RoomThermostatCard extends HTMLElement {
       }
     }
 
+    let actionSvg = "";
+    if (this._config.show_graph_hvac_action && actionIntervals?.length > 0) {
+      const heatColor = this._config.graph_heating_color || "#ff7043";
+      const coolColor = this._config.graph_cooling_color || "#2196f3";
+      actionSvg = actionIntervals
+        .map((iv) => {
+          const x1 = Math.max(0, Math.min(W, ((iv.start - minTGlobal) / spanTGlobal) * W));
+          const x2 = Math.max(0, Math.min(W, ((iv.end - minTGlobal) / spanTGlobal) * W));
+          if (x2 <= x1) return "";
+          const fill = iv.action === "cooling" ? coolColor : heatColor;
+          return `<rect x="${x1.toFixed(1)}" y="${(H - 3.2).toFixed(1)}" width="${Math.max(
+            1.5,
+            x2 - x1
+          ).toFixed(1)}" height="3.2" fill="${fill}" fill-opacity="0.85" rx="1.2" />`;
+        })
+        .join("");
+    }
+
     let targetSvg = "";
     if (this._config.show_graph_target && hvacMode !== "off" && attrs) {
       const yForTemp = (val) => {
@@ -917,6 +1012,7 @@ class RoomThermostatCard extends HTMLElement {
         <path d="${areaPath}" fill="url(#${gradId})" />
         <path d="${linePath}" fill="none" stroke="${color}" stroke-opacity="${strokeOpacity}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
         ${ventLineOverlay}
+        ${actionSvg}
         ${liveDotSvg}
       </svg>
     `;
@@ -1041,6 +1137,9 @@ class RoomThermostatCard extends HTMLElement {
     const lastVent = seriesBundle?.ventIntervals?.length
       ? seriesBundle.ventIntervals[seriesBundle.ventIntervals.length - 1]
       : null;
+    const lastAction = seriesBundle?.actionIntervals?.length
+      ? seriesBundle.actionIntervals[seriesBundle.actionIntervals.length - 1]
+      : null;
 
     return JSON.stringify([
       isDark,
@@ -1073,6 +1172,9 @@ class RoomThermostatCard extends HTMLElement {
       this._config.graph_humidity_color,
       this._config.show_graph_absolute_humidity,
       this._config.graph_absolute_humidity_color,
+      this._config.show_graph_hvac_action,
+      this._config.graph_heating_color,
+      this._config.graph_cooling_color,
       this._config.graph_ventilation_style,
       this._config.graph_opacity,
       this._config.graph_color,
@@ -1086,6 +1188,10 @@ class RoomThermostatCard extends HTMLElement {
       seriesBundle?.absHumPoints?.length || 0,
       seriesBundle?.ventIntervals?.length || 0,
       lastVent && lastVent.ongoing ? Math.round(lastVent.end / 60000) : 0,
+      seriesBundle?.actionIntervals?.length || 0,
+      lastAction
+        ? `${lastAction.action}:${lastAction.ongoing ? Math.round(lastAction.end / 60000) : 0}`
+        : "",
       rows,
     ]);
   }
@@ -1623,6 +1729,10 @@ class RoomThermostatCardEditor extends HTMLElement {
     const absHumColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(absHumColor)
       ? absHumColor
       : "#fdd835";
+    const heatColor = c.graph_heating_color || "#ff7043";
+    const heatColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(heatColor) ? heatColor : "#ff7043";
+    const coolColor = c.graph_cooling_color || "#2196f3";
+    const coolColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(coolColor) ? coolColor : "#2196f3";
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -1682,6 +1792,7 @@ class RoomThermostatCardEditor extends HTMLElement {
         <label class="row"><input data-k="show_graph" data-type="bool" type="checkbox" ${c.show_graph ? "checked" : ""}> Grafikon</label>
         <label class="row"><input data-k="show_graph_target" data-type="bool" type="checkbox" ${c.show_graph_target ? "checked" : ""}> Célvonalak</label>
         <label class="row"><input data-k="show_graph_ventilation" data-type="bool" type="checkbox" ${c.show_graph_ventilation ? "checked" : ""}> Szellőztetés</label>
+        <label class="row"><input data-k="show_graph_hvac_action" data-type="bool" type="checkbox" ${c.show_graph_hvac_action ? "checked" : ""}> Fűtés/hűtés aktivitás</label>
         <label class="row"><input data-k="show_graph_humidity" data-type="bool" type="checkbox" ${c.show_graph_humidity ? "checked" : ""}> Relatív pára-grafikon</label>
         <label class="row"><input data-k="show_graph_absolute_humidity" data-type="bool" type="checkbox" ${c.show_graph_absolute_humidity ? "checked" : ""}> Abszolút pára-grafikon</label>
         <label>Szellőztetés stílus
@@ -1691,6 +1802,18 @@ class RoomThermostatCardEditor extends HTMLElement {
             <option value="hatched" ${ventStyle === "hatched" ? "selected" : ""}>hatched</option>
             <option value="line" ${ventStyle === "line" ? "selected" : ""}>line</option>
           </select>
+        </label>
+        <label>Fűtés aktivitás színe
+          <div class="color-wrap">
+            <input type="color" data-color-sync="graph_heating_color" value="${heatColorPickerVal}">
+            <input type="text" data-k="graph_heating_color" value="${heatColor}" placeholder="#ff7043">
+          </div>
+        </label>
+        <label>Hűtés aktivitás színe
+          <div class="color-wrap">
+            <input type="color" data-color-sync="graph_cooling_color" value="${coolColorPickerVal}">
+            <input type="text" data-k="graph_cooling_color" value="${coolColor}" placeholder="#2196f3">
+          </div>
         </label>
         <label>Relatív pára színe
           <div class="color-wrap">
