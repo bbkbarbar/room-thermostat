@@ -27,18 +27,12 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 * **Dinamikus célhőfok-kezelés:**
   * **Auto (`heat_cool`)** módban két célhőmérsékletet (fűtési és hűtési határ) kezel.
   * **Fűtés (`heat`)** és **Hűtés (`cool`)** módban csak egyetlen célhőmérsékletet jelenít meg.
-  * **Rugalmas `climate.set_temperature` kezelés (bármilyen módban)**
-
-    A legtöbb Home Assistant termosztáttal ellentétben ez az entitás **nem utasítja el** a `climate.set_temperature` hívást akkor sem, ha a paraméterezés nem egyezik meg az aktuális `hvac_mode` által szabványosan     használt (1 vagy 2) határértékekkel — beleértve a kikapcsolt (`off`) állapotot is:
-    
+  * **Rugalmas `climate.set_temperature` kezelés (bármilyen módban):** a legtöbb Home Assistant termosztáttal ellentétben ez az entitás nem utasítja el a `climate.set_temperature` hívást akkor sem, ha a paraméterezés nem egyezik meg az aktuális `hvac_mode` által szabványosan használt (1 vagy 2) határértékekkel – beleértve a kikapcsolt (`off`) állapotot is:
     * `temperature`: `off`, `heat` és `heat_cool` módban a fűtési célhőmérsékletet, `cool` módban a hűtési célhőmérsékletet frissíti.
-    * `target_temp_low` / `target_temp_high`: bármilyen módban (`off`, `heat`, `cool`, `heat_cool`) elmenti a kapott határértékeket a megfelelő oldalra (a tényleges vezérlés pedig továbbra is az aktív módhoz tartozó     értéket használja).
-    * Ha az entitás épp `none` (Normál) presetben van, a frissített határértékek a `saved_none_low` / `saved_none_high` mezőkbe is bekerülnek, így újraindítás után is megmaradnak.
-
-    Ez különösen hasznos automatizmusoknál, szkripteknél vagy jeleneteknél, ahol nem kell külön leágaztatni a hívást arra, hogy a szoba épp `heat`, `cool`, `heat_cool` vagy `off` módban van.
-* **Rugalmas kapcsolókezelés:** Minden termosztát külön `switch` vagy `input_boolean` entitást kapcsol `on` / `off` állapotba fűtéshez és hűtéshez.
-    <br>Ezzel bármilyen hűtő vagy fűtő hardware triggerelése megoldható.
-* **Szenzorok:** Kötelező hőmérséklet-szenzor, <br>opcionális relatív páratartalom-szenzor (egész számra kerekítve jelenik meg a termosztát kártyán) és <br>opcionális abszolút páratartalom-szenzor.
+    * `target_temp_low` / `target_temp_high`: bármilyen módban (`off`, `heat`, `cool`, `heat_cool`) elmenti a kapott határértékeket a megfelelő oldalra (a tényleges vezérlés pedig az aktív módhoz tartozó értéket használja).
+    * `none` (Normál) presetben a frissített határértékek a `saved_none_low` / `saved_none_high` mezőkbe is bekerülnek, így újraindítás után is megmaradnak.
+* **Rugalmas kapcsolókezelés:** Minden termosztát külön `switch` vagy `input_boolean` entitást kapcsol `on` / `off` állapotba fűtéshez és hűtéshez. Ezzel bármilyen hűtő vagy fűtő hardver triggerelése megoldható.
+* **Szenzorok:** Kötelező hőmérséklet-szenzor, opcionális relatív páratartalom-szenzor (egész számra kerekítve jelenik meg a kártyán) és opcionális abszolút páratartalom-szenzor.
 * **Finomhangolható hiszterézis és kompresszorvédelem:** `cold_tolerance` és `hot_tolerance` **0.1 °C-os** lépésekben, valamint `min_cycle_duration` (másodperc) közvetlenül a Config Flow-ból.
 * **Választható presetek (magyar és angol fordítással):**
   * `Normál` (`none`) – mindig aktív, **emlékszik** az utoljára beállított fűtési és hűtési célhőfokra.
@@ -53,9 +47,10 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * Opcionális `weekend_sensor` (ma) és `next_day_weekend_sensor` (holnap) `binary_sensor` támogatás ünnepnapokhoz, szabadságokhoz – hiányukban a naptári szombat–vasárnapot használja.
   * **OFF állapotban is átváltja a presetet:** az ütemező a `hvac_mode`-tól függetlenül vált a `Normál` és az `Éjszaka` preset között, így ha egy külső automatizmus reggel kapcsolja be a termosztátot, az már a megfelelő presetben és célhőfokon indul.
   * Csak `Normál` módból vált `Éjszaka` módra, illetve csak `Éjszaka` módból áll vissza `Normál` módra (nem írja felül pl. a `Távol`, `Eco` vagy `Felfűt` módot).
+  * **Felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú, állapotmegtartó (`RestoreEntity`) kapcsoló jelenik meg az eszközhöz (**Auto Night Start** és **Auto Night End**). Ezekkel ideiglenes helyzetekben (pl. vendégszobás használat) a konfiguráció elállítása nélkül tiltható le az automatikus éjszakai belépés vagy kilépés.
 * **Nyílászáró-figyelés ablakonként / ajtónként (ha a `Szellőztetés` preset engedélyezve van):**
   * Egy vagy több `binary_sensor` megadása **külön nyitási** és **zárási** késleltetéssel (hány perc után váltson `Szellőztetés` módra, az ablak(ok) bezárása után hány perccel álljon vissza).
-  * Megjegyzi a szellőztetés előtti presetet (`last_preset`), és ablakzárás után arra áll vissza (az éjszakai ütemezéssel is összhangban).
+  * Megjegyzi a szellőztetés előtti presetet (`preset_before_ventilation`), és ablakzárás után arra áll vissza (az éjszakai ütemezéssel is összhangban).
 
 ---
 
@@ -201,8 +196,8 @@ sensors:
 | **`heat_cool` (Auto)** | Mindkét határértéket figyeli; ha az egyik kapcsoló bekapcsol, biztosítja, hogy a másik ki legyen kapcsolva. |
 | **`Normál` preset** | Az UI-on módosított célhőfokokat elmenti, és újraindítás után is visszaállítja. |
 | **Egyéb presetek** | Aktiváláskor mindig a Config/Options Flow-ban megadott fix értékeket veszik fel. |
-| **Éjszakai ütemezés (este)** | A *holnapi* nap típusa alapján `night_start_time_workday` vagy `night_start_time_weekend` időpontban `Normál` → `Éjszaka` (`off` módban is). |
-| **Éjszakai ütemezés (reggel)** | A *mai* nap típusa alapján `night_end_time_workday` vagy `night_end_time_weekend` időpontban `Éjszaka` → `Normál` (`off` módban is). |
+| **Éjszakai ütemezés (este)** | Ha az `Auto Night Start` kapcsoló `on`, a *holnapi* nap típusa alapján `night_start_time_workday` vagy `night_start_time_weekend` időpontban `Normál` → `Éjszaka` (`off` módban is). |
+| **Éjszakai ütemezés (reggel)** | Ha az `Auto Night End` kapcsoló `on`, a *mai* nap típusa alapján `night_end_time_workday` vagy `night_end_time_weekend` időpontban `Éjszaka` → `Normál` (`off` módban is). |
 | **Ablak/ajtó nyitva** | A megadott *nyitási késleltetés* letelte után elmenti az aktuális presetet, és átvált `Szellőztetés` módra. |
 | **Minden ablak zárva** | A megadott *zárási késleltetés* letelte után visszaáll a szellőztetés előtti presetre (ha közben nem történt kézi váltás). |
 
@@ -231,8 +226,7 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ## Változásnapló (Changelog)
 
 ### `v1.8.9` (2026-12-31)
-* **Éjszakai ütemezés felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú kapcsoló jelenik meg az eszközhöz (`Auto Night Start` és `Auto Night End`),<br>amelyekkel a konfiguráció módosítása nélkül tiltható le az automatikus éjszakai módra- vagy abból történő vissza- váltás.
-
+* **Éjszakai ütemezés felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú kapcsoló jelenik meg az eszközhöz (`Auto Night Start` és `Auto Night End`), amelyekkel a konfiguráció módosítása nélkül tiltható le az automatikus éjszakai módra vagy abból történő visszaváltás.
 
 ### `v1.8.8` (2026-12-31)
 * **Rugalmas `set_temperature` és `supported_features` kezelés:** a `TARGET_TEMPERATURE` és `TARGET_TEMPERATURE_RANGE` képességek mindig engedélyezettek (így a HA validáció nem dob hibát `heat`/`cool` módban sem), a `target_temp_low` / `target_temp_high` paraméterek pedig bármilyen módban (`off`, `heat`, `cool`, `heat_cool`) a megfelelő oldalra mentődnek, míg a `temperature` paraméter `off`/`heat`/`heat_cool` módban a fűtési, `cool` módban a hűtési célt frissíti.
@@ -254,7 +248,7 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 * **Javítás:** A config flow címkéinek / átláthatóságának javítása.
 
 ### `v1.8.3`
-* **Javítás:** A config flow javítása az abszolút páratartalom -szenzor mentén.
+* **Javítás:** A config flow javítása az abszolút páratartalom-szenzor mentén.
 * **Javítás:** Nyelvi fájl javítások
 
 ### `v1.8.2`
