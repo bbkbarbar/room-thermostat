@@ -225,6 +225,26 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+## `v1.9.5` (2026-12-31)
+### Hozzáadva
+- `icons.json` fájl a `room_thermostat` preset-állapotaihoz (`mdi:window-open-variant`, `mdi:weather-night`, `mdi:thermostat`, `mdi:leaf`, `mdi:account-arrow-right`, `mdi:fire`).
+
+### Javítva
+- A `RoomThermostatEntity` (`climate.py`) átállt `_attr_has_entity_name = True` és `self._attr_name = None` beállításra, így az entitás neve megegyezik az eszköz nevével, és megszűnt a Home Assistant *Javítások* figyelmeztetése.
+- Apróbb lokalizációs és névfeloldási finomítások a `climate` és `switch` entitások körül.
+
+### Javítva
+- Apróbb lokalizációs és névfeloldási finomítások a `climate` és `switch` entitások körül.
+
+### Megjegyzések
+- A `climate` More Info menüjében a Home Assistant frontend-verziójától függően előfordulhat, hogy az egyéni preset-ikonok helyett továbbra is pont jelenik meg; a frissítés után teljes újraindítás és `Ctrl+F5` javasolt.
+
+## [1.9.4] - 2026-12-31
+### Javítva
+- A `RoomThermostatEntity` (`climate.py`) megkapta a `_attr_translation_key = "room_thermostat"` beállítást, így az egyedi preset-állapotok (`ventilation`, `night`, `boost`, `eco`, `away`, `none`) fordításai helyesen illeszkednek a `translations/*.json` fájlokhoz.
+- A `NightScheduleSwitch` (`switch.py`) megkapta a `_attr_translation_key` (`auto_night_start`, `auto_night_end`) beállítást, hogy a kapcsoló-entitások nevei következetesen a nyelvi fájlokból jöjjenek.
+- Egységesítve lett a `translations/hu.json` és `translations/en.json` az `entity.switch.auto_night_start` és `entity.switch.auto_night_end` kulcsokkal a meglévő `entity.climate.room_thermostat.state_attributes.preset_mode.state` definíciók mellett.
+
 ### `v1.9.4` (2026-12-31)
 ### Javítva
 - A `RoomThermostatEntity` (`climate.py`) megkapta a `_attr_translation_key = "room_thermostat"` beállítást, így az egyedi preset-állapotok (`ventilation`, `night`, `boost`, `eco`, `away`, `none`) fordításai helyesen illeszkednek a `translations/*.json` fájlokhoz.

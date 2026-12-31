@@ -130,7 +130,7 @@ async def async_setup_entry(
 class RoomThermostatEntity(ClimateEntity, RestoreEntity):
     """Szobatermosztát switch/input_boolean alapú vezérléshez."""
 
-    _attr_has_entity_name = False
+    _attr_has_entity_name = True
     _attr_should_poll = False
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.1
@@ -142,11 +142,12 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         data = entry.data
         options = entry.options
 
+        base_name = _get_cfg(data, options, CONF_NAME, "Room Thermostat")
         self._attr_unique_id = entry.entry_id
-        self._attr_name = _get_cfg(data, options, CONF_NAME, "Room Thermostat")
+        self._attr_name = None
         self._attr_device_info = DeviceInfo(
             identifiers={(entry.domain, entry.entry_id)},
-            name=self._attr_name,
+            name=base_name,
         )
 
         self._target_sensor: str = _get_cfg(data, options, CONF_TARGET_SENSOR)
