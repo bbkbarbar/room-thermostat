@@ -399,6 +399,7 @@ class RoomThermostatCard extends HTMLElement {
     const targetEntity = this._config.graph_entity || this._config.entity;
     const needVent = Boolean(this._config.show_graph_ventilation);
     const needAction = Boolean(this._config.show_graph_hvac_action);
+    const useMinimalResponse = !needVent && !needAction;
     const humidityEntity = this._config.show_graph_humidity
       ? this._resolveHumidityEntity(entity)
       : null;
@@ -407,7 +408,7 @@ class RoomThermostatCard extends HTMLElement {
       : null;
     const hours =
       Number(this._config.graph_hours) > 0 ? Number(this._config.graph_hours) : 12;
-    const fetchKey = `${targetEntity}|${hours}|${needVent}|${needAction}|${
+    const fetchKey = `${targetEntity}|${hours}|${needVent}|${needAction}|${useMinimalResponse}|${
       humidityEntity || ""
     }|${absHumidityEntity || ""}|${this._config.entity}`;
     const now = Date.now();
@@ -444,9 +445,10 @@ class RoomThermostatCard extends HTMLElement {
     if (absHumidityEntity) entitySet.add(absHumidityEntity);
 
     const entities = Array.from(entitySet);
+    const minimalSuffix = useMinimalResponse ? "&minimal_response" : "";
     const url = `history/period/${start}?filter_entity_id=${encodeURIComponent(
       entities.join(",")
-    )}&minimal_response`;
+    )}${minimalSuffix}`;
 
     const requestPromise = (async () => {
       try {
@@ -538,7 +540,15 @@ class RoomThermostatCard extends HTMLElement {
           for (const item of climateSeries) {
             const ts = new Date(item.last_updated || item.last_changed).getTime();
             if (Number.isNaN(ts)) continue;
-            const isVent = item.attributes?.preset_mode === "ventilation";
+            const attrs = item?.attributes;
+            if (!attrs || attrs.preset_mode === undefined) {
+              // Hiányzó/csonka attribútum mellett ne daraboljuk szét az aktuális szellőztetést
+              continue;
+            }
+            const hasOpenings =
+              Array.isArray(attrs.triggered_openings) &&
+              attrs.triggered_openings.length > 0;
+            const isVent = attrs.preset_mode === "ventilation" || hasOpenings;
             if (isVent && openStart === null) {
               openStart = Math.max(startMs, ts);
             } else if (!isVent && openStart !== null) {
@@ -560,6 +570,9 @@ class RoomThermostatCard extends HTMLElement {
             const ts = new Date(item.last_updated || item.last_changed).getTime();
             if (Number.isNaN(ts)) continue;
             const act = item.attributes?.hvac_action;
+            if (act === undefined) {
+              continue;
+            }
             const isHeatOrCool = act === "heating" || act === "cooling";
             if (isHeatOrCool && activeAction !== act) {
               if (activeAction !== null && activeStart !== null) {
@@ -572,7 +585,7 @@ class RoomThermostatCard extends HTMLElement {
               }
               activeAction = act;
               activeStart = Math.max(startMs, ts);
-            } else if (!isHeatOrCool && act !== undefined && activeAction !== null) {
+            } else if (!isHeatOrCool && activeAction !== null) {
               actionIntervals.push({
                 start: activeStart,
                 end: ts,
@@ -616,7 +629,6 @@ class RoomThermostatCard extends HTMLElement {
           historyEndMs: now,
         };
         const fetchedAt = Date.now();
-        GRAPH_CACHE.set(fetchKey, { payload, fetchedAt });
         return { payload, fetchedAt };
       } finally {
         GRAPH_IN_FLIGHT.delete(fetchKey);

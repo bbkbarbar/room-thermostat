@@ -102,6 +102,8 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+STARTUP_OPENING_CHECK_DELAY_SECONDS = 120
+
 
 def _get_cfg(data: dict[str, Any], options: dict[str, Any], key: str, default: Any = None) -> Any:
     """Az options kulcsa akkor is felülírja a data-t, ha explicit None."""
@@ -282,6 +284,7 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self._triggered_openings: set[str] = set()
         self._opening_timers: dict[str, CALLBACK_TYPE] = {}
         self._close_timer: CALLBACK_TYPE | None = None
+        self._startup_opening_check_timer: CALLBACK_TYPE | None = None
         self._unsub_listeners: list[CALLBACK_TYPE] = []
         self._control_lock = asyncio.Lock()
 
@@ -451,6 +454,13 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             if prev_vent in self._enabled_presets:
                 self._preset_before_ventilation = prev_vent
 
+            configured_openings = {o[CONF_OPENING_ENTITY] for o in self._openings}
+            restored_openings = attrs.get("triggered_openings") or []
+            if isinstance(restored_openings, list):
+                self._triggered_openings = {
+                    eid for eid in restored_openings if eid in configured_openings
+                }
+
         # Szenzorok kezdeti beolvasása
         self._update_sensor_values()
 
@@ -479,6 +489,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                     self.hass, opening_ids, self._async_opening_changed
                 )
             )
+            await self._async_sync_openings_on_startup()
+            self._schedule_startup_opening_recheck()
 
         # Éjszakai ütemezés
         if self._night_schedule_enabled:
@@ -486,6 +498,94 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
 
         await self._async_control_hvac()
         self.async_write_ha_state()
+
+    def _schedule_startup_opening_recheck(self) -> None:
+        """2 perccel indulás után újra ellenőrzi a nyílászárókat (Zigbee visszatéréshez)."""
+        if self._startup_opening_check_timer:
+            self._startup_opening_check_timer()
+            self._startup_opening_check_timer = None
+        if not self._openings or PRESET_VENTILATION not in self._enabled_presets:
+            return
+        self._startup_opening_check_timer = async_call_later(
+            self.hass,
+            STARTUP_OPENING_CHECK_DELAY_SECONDS,
+            lambda _now: self.hass.async_create_task(
+                self._async_startup_opening_recheck()
+            ),
+        )
+
+    async def _async_startup_opening_recheck(self) -> None:
+        """Újraindítás után 2 perccel szinkronizálja a nyílászárókat (OFF módban is)."""
+        self._startup_opening_check_timer = None
+        if PRESET_VENTILATION not in self._enabled_presets:
+            return
+
+        open_found = False
+        for cfg in self._openings:
+            eid = cfg[CONF_OPENING_ENTITY]
+            st = self.hass.states.get(eid)
+            if st and st.state == STATE_ON:
+                open_found = True
+                self._triggered_openings.add(eid)
+            elif st and st.state == STATE_OFF:
+                self._triggered_openings.discard(eid)
+
+        if open_found:
+            if self._preset_mode != PRESET_VENTILATION:
+                self._preset_before_ventilation = self._preset_mode
+                await self._async_apply_preset(PRESET_VENTILATION, manual=False)
+            else:
+                self.async_write_ha_state()
+        elif (
+            not self._triggered_openings
+            and self._preset_mode == PRESET_VENTILATION
+            and self._preset_before_ventilation is not None
+        ):
+            restore = self._preset_before_ventilation
+            self._preset_before_ventilation = None
+            await self._async_apply_preset(restore, manual=False)
+
+    async def _async_sync_openings_on_startup(self) -> None:
+        """Újraindítás után szinkronizálja a nyílászárók állapotát és a szellőztetési presetet."""
+        currently_open: list[tuple[str, float]] = []
+        for cfg in self._openings:
+            eid = cfg[CONF_OPENING_ENTITY]
+            st = self.hass.states.get(eid)
+            if st and st.state == STATE_ON:
+                delay_min = float(cfg.get(CONF_OPENING_OPEN_DELAY, 0))
+                currently_open.append((eid, delay_min))
+            else:
+                self._triggered_openings.discard(eid)
+
+        if currently_open:
+            for eid, delay_min in currently_open:
+                if eid in self._triggered_openings:
+                    continue
+                if delay_min <= 0:
+                    await self._async_handle_opening_triggered(eid)
+                elif eid not in self._opening_timers:
+                    self._opening_timers[eid] = async_call_later(
+                        self.hass,
+                        delay_min * 60,
+                        lambda _now, entity_id=eid: self.hass.async_create_task(
+                            self._async_handle_opening_triggered(entity_id)
+                        ),
+                    )
+            if (
+                self._triggered_openings
+                and PRESET_VENTILATION in self._enabled_presets
+                and self._preset_mode != PRESET_VENTILATION
+            ):
+                self._preset_before_ventilation = self._preset_mode
+                await self._async_apply_preset(PRESET_VENTILATION, manual=False)
+        elif (
+            not self._triggered_openings
+            and self._preset_mode == PRESET_VENTILATION
+            and self._preset_before_ventilation is not None
+        ):
+            restore = self._preset_before_ventilation
+            self._preset_before_ventilation = None
+            await self._async_apply_preset(restore, manual=False)
 
     async def async_will_remove_from_hass(self) -> None:
         for unsub in self._unsub_listeners:
@@ -497,6 +597,9 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         if self._close_timer:
             self._close_timer()
             self._close_timer = None
+        if self._startup_opening_check_timer:
+            self._startup_opening_check_timer()
+            self._startup_opening_check_timer = None
 
     def _register_night_schedules(self) -> None:
         for t, is_weekend_target in (
@@ -720,7 +823,6 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 if self._preset_mode == PRESET_NONE:
                     self._saved_none_high = temp
             else:
-                # OFF, HEAT és HEAT_COOL módban is a fűtési célhőmérsékletet állítja
                 self._target_temp_low = temp
                 if self._preset_mode == PRESET_NONE:
                     self._saved_none_low = temp

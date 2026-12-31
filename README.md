@@ -234,6 +234,10 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+## `v1.9.9` (2026-12-31)
+### Javítva
+  - Szellőztetés visszamenőleges jelzése a grafikonon
+
 ## `v1.9.8` (2026-12-31)
 ### Hozzáadva
   - Visszamenőleges fűtés/hűtés kimenet-aktivitás sáv (`show_graph_hvac_action`) a grafikon alján, élő horgonyzással és azonos `history/period` lekérésben feldolgozott `hvac_action` intervallumokkal.
