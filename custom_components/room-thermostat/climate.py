@@ -322,11 +322,9 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             ClimateEntityFeature.PRESET_MODE
             | ClimateEntityFeature.TURN_ON
             | ClimateEntityFeature.TURN_OFF
+            | ClimateEntityFeature.TARGET_TEMPERATURE
+            | ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
         )
-        if self._hvac_mode == HVACMode.HEAT_COOL:
-            features |= ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
-        else:
-            features |= ClimateEntityFeature.TARGET_TEMPERATURE
         return features
 
     @property
@@ -686,22 +684,33 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         await self._async_apply_preset(preset_mode, manual=True)
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
-        if ATTR_TEMPERATURE in kwargs:
+        has_low = (
+            ATTR_TARGET_TEMP_LOW in kwargs and kwargs[ATTR_TARGET_TEMP_LOW] is not None
+        )
+        has_high = (
+            ATTR_TARGET_TEMP_HIGH in kwargs and kwargs[ATTR_TARGET_TEMP_HIGH] is not None
+        )
+        has_single = ATTR_TEMPERATURE in kwargs and kwargs[ATTR_TEMPERATURE] is not None
+
+        if has_single:
             temp = round(float(kwargs[ATTR_TEMPERATURE]), 1)
             if self._hvac_mode == HVACMode.COOL:
                 self._target_temp_high = temp
                 if self._preset_mode == PRESET_NONE:
                     self._saved_none_high = temp
             else:
+                # OFF, HEAT és HEAT_COOL módban is a fűtési célhőmérsékletet állítja
                 self._target_temp_low = temp
                 if self._preset_mode == PRESET_NONE:
                     self._saved_none_low = temp
-        if ATTR_TARGET_TEMP_LOW in kwargs:
+
+        if has_low:
             low = round(float(kwargs[ATTR_TARGET_TEMP_LOW]), 1)
             self._target_temp_low = low
             if self._preset_mode == PRESET_NONE:
                 self._saved_none_low = low
-        if ATTR_TARGET_TEMP_HIGH in kwargs:
+
+        if has_high:
             high = round(float(kwargs[ATTR_TARGET_TEMP_HIGH]), 1)
             self._target_temp_high = high
             if self._preset_mode == PRESET_NONE:

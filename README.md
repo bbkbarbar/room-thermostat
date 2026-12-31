@@ -220,6 +220,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.8.8` (2026-12-31)
+* **Rugalmas `set_temperature` és `supported_features` kezelés:** a `TARGET_TEMPERATURE` és `TARGET_TEMPERATURE_RANGE` képességek mindig engedélyezettek (így a HA validáció nem dob hibát `heat`/`cool` módban sem), a `target_temp_low` / `target_temp_high` paraméterek pedig bármilyen módban (`off`, `heat`, `cool`, `heat_cool`) a megfelelő oldalra mentődnek, míg a `temperature` paraméter `off`/`heat`/`heat_cool` módban a fűtési, `cool` módban a hűtési célt frissíti.
+
 ### `v1.8.7` (2026-12-30)
 * **Szellőztetés előtti preset mentése kézi váltáskor is:** a `ventilation` módra történő manuális átváltás megjegyzi az előző presetet (ha még nincs mentve), az összes nyílászáró bezárásakor pedig a visszaállítás után törli a `preset_before_ventilation` értéket, így nem marad beragadt állapot.
 
