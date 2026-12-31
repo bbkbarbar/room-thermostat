@@ -4,10 +4,11 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.const import CONF_NAME
 
 from .const import (
     ALL_OPTIONAL_PRESETS,
@@ -81,10 +82,10 @@ class NightScheduleSwitch(SwitchEntity, RestoreEntity):
         self._runtime = runtime
         self._attr_unique_id = f"{entry.entry_id}_{unique_suffix}"
         self._attr_name = name_suffix
-        self._attr_device_info = {
-            "identifiers": {(entry.domain, entry.entry_id)},
-            "name": base_name,
-        }
+        self._attr_device_info = DeviceInfo(
+            identifiers={(entry.domain, entry.entry_id)},
+            name=base_name,
+        )
         self._is_on: bool = True
 
     @property

@@ -30,6 +30,7 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import (
     async_call_later,
@@ -142,6 +143,10 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
 
         self._attr_unique_id = entry.entry_id
         self._attr_name = _get_cfg(data, options, CONF_NAME, "Room Thermostat")
+        self._attr_device_info = DeviceInfo(
+            identifiers={(entry.domain, entry.entry_id)},
+            name=self._attr_name,
+        )
 
         self._target_sensor: str = _get_cfg(data, options, CONF_TARGET_SENSOR)
         self._humidity_sensor: str | None = (
