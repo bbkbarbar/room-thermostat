@@ -81,6 +81,7 @@ class NightScheduleSwitch(SwitchEntity, RestoreEntity):
         self._role = role
         self._runtime = runtime
         self._attr_unique_id = f"{entry.entry_id}_{unique_suffix}"
+        self._attr_translation_key = unique_suffix
         self._attr_name = name_suffix
         self._attr_device_info = DeviceInfo(
             identifiers={(entry.domain, entry.entry_id)},

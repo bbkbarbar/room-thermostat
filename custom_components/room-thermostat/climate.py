@@ -134,6 +134,7 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
     _attr_should_poll = False
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_target_temperature_step = 0.1
+    _attr_translation_key = "room_thermostat"
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass

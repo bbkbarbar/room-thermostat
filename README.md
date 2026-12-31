@@ -225,6 +225,18 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.9.4` (2026-12-31)
+### Javítva
+- A `RoomThermostatEntity` (`climate.py`) megkapta a `_attr_translation_key = "room_thermostat"` beállítást, így az egyedi preset-állapotok (`ventilation`, `night`, `boost`, `eco`, `away`, `none`) fordításai helyesen illeszkednek a `translations/*.json` fájlokhoz.
+- A `NightScheduleSwitch` (`switch.py`) megkapta a `_attr_translation_key` (`auto_night_start`, `auto_night_end`) beállítást, hogy a kapcsoló-entitások nevei következetesen a nyelvi fájlokból jöjjenek.
+- Egységesítve lett a `translations/hu.json` és `translations/en.json` az `entity.switch.auto_night_start` és `entity.switch.auto_night_end` kulcsokkal a meglévő `entity.climate.room_thermostat.state_attributes.preset_mode.state` definíciók mellett.
+
+### Megjegyzések
+- A nyelvi fájlok módosítása után teljes Home Assistant-újraindítás és böngészőben kényszerített frissítés (`Ctrl+F5`) javasolt a gyorsítótárazott feliratok frissítéséhez.
+
+### Notes
+- A full Home Assistant restart and browser hard refresh (`Ctrl+F5`) are recommended after updating translation files so cached frontend strings refresh.
+
 ### `v1.8.9` (2026-12-31)
 * **Éjszakai ütemezés felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú kapcsoló jelenik meg az eszközhöz (`Auto Night Start` és `Auto Night End`), amelyekkel a konfiguráció módosítása nélkül tiltható le az automatikus éjszakai módra vagy abból történő visszaváltás.
 
