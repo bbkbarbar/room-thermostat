@@ -395,6 +395,16 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 return st.state == STATE_ON
         return (dt_util.now() + timedelta(days=1)).weekday() >= 5
 
+    def _is_auto_night_start_enabled(self) -> bool:
+        runtime = self.hass.data.get("room_thermostat_switches", {}).get(self._entry.entry_id)
+        sw = runtime.get("start") if runtime else None
+        return True if sw is None else sw.is_enabled()
+
+    def _is_auto_night_end_enabled(self) -> bool:
+        runtime = self.hass.data.get("room_thermostat_switches", {}).get(self._entry.entry_id)
+        sw = runtime.get("end") if runtime else None
+        return True if sw is None else sw.is_enabled()
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
 
@@ -514,6 +524,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             )
 
     async def _async_night_start_trigger(self, for_weekend: bool) -> None:
+        if not self._is_auto_night_start_enabled():
+            return
         if self._is_weekend_tomorrow() != for_weekend:
             return
         if self._preset_mode == PRESET_VENTILATION:
@@ -525,6 +537,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             await self._async_apply_preset(PRESET_NIGHT, manual=False)
 
     async def _async_night_end_trigger(self, for_weekend: bool) -> None:
+        if not self._is_auto_night_end_enabled():
+            return
         if self._is_weekend_today() != for_weekend:
             return
         if self._preset_mode == PRESET_VENTILATION:

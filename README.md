@@ -230,6 +230,10 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v1.8.9` (2026-12-31)
+* **Éjszakai ütemezés felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú kapcsoló jelenik meg az eszközhöz (`Auto Night Start` és `Auto Night End`),<br>amelyekkel a konfiguráció módosítása nélkül tiltható le az automatikus éjszakai módra- vagy abból történő vissza- váltás.
+
+
 ### `v1.8.8` (2026-12-31)
 * **Rugalmas `set_temperature` és `supported_features` kezelés:** a `TARGET_TEMPERATURE` és `TARGET_TEMPERATURE_RANGE` képességek mindig engedélyezettek (így a HA validáció nem dob hibát `heat`/`cool` módban sem), a `target_temp_low` / `target_temp_high` paraméterek pedig bármilyen módban (`off`, `heat`, `cool`, `heat_cool`) a megfelelő oldalra mentődnek, míg a `temperature` paraméter `off`/`heat`/`heat_cool` módban a fűtési, `cool` módban a hűtési célt frissíti.
 
