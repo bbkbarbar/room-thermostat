@@ -305,6 +305,14 @@
           }
         }
       }
+    },
+    "switch": {
+      "auto_night_start": {
+        "name": "Auto Night Start"
+      },
+      "auto_night_end": {
+        "name": "Auto Night End"
+      }
     }
   }
 }

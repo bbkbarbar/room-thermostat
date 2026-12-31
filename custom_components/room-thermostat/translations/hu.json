@@ -305,6 +305,14 @@
           }
         }
       }
+    },
+    "switch": {
+      "auto_night_start": {
+        "name": "Automatikus éjszakai mód – indulás"
+      },
+      "auto_night_end": {
+        "name": "Automatikus éjszakai mód – visszaállítás"
+      }
     }
   }
 }
