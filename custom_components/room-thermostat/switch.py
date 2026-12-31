@@ -7,11 +7,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.const import CONF_NAME
 
 from .const import (
     ALL_OPTIONAL_PRESETS,
     CONF_ENABLED_PRESETS,
-    CONF_NAME,
     PRESET_NIGHT,
 )
 
