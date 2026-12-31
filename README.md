@@ -27,10 +27,20 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
 * **Dinamikus célhőfok-kezelés:**
   * **Auto (`heat_cool`)** módban két célhőmérsékletet (fűtési és hűtési határ) kezel.
   * **Fűtés (`heat`)** és **Hűtés (`cool`)** módban csak egyetlen célhőmérsékletet jelenít meg.
-* **Rugalmas kapcsolókezelés:** Szobánként külön `switch` vagy `input_boolean` entitást kapcsol `on` / `off` állapotba fűtéshez és hűtéshez.
-* **Szenzorok:** Kötelező hőmérséklet-szenzor, opcionális relatív páratartalom-szenzor (egész számra kerekítve jelenik meg a termosztát kártyán) és opcionális abszolút páratartalom-szenzor.
+  * **Rugalmas `climate.set_temperature` kezelés (bármilyen módban)**
+
+    A legtöbb Home Assistant termosztáttal ellentétben ez az entitás **nem utasítja el** a `climate.set_temperature` hívást akkor sem, ha a paraméterezés nem egyezik meg az aktuális `hvac_mode` által szabványosan     használt (1 vagy 2) határértékekkel — beleértve a kikapcsolt (`off`) állapotot is:
+    
+    * `temperature`: `off`, `heat` és `heat_cool` módban a fűtési célhőmérsékletet, `cool` módban a hűtési célhőmérsékletet frissíti.
+    * `target_temp_low` / `target_temp_high`: bármilyen módban (`off`, `heat`, `cool`, `heat_cool`) elmenti a kapott határértékeket a megfelelő oldalra (a tényleges vezérlés pedig továbbra is az aktív módhoz tartozó     értéket használja).
+    * Ha az entitás épp `none` (Normál) presetben van, a frissített határértékek a `saved_none_low` / `saved_none_high` mezőkbe is bekerülnek, így újraindítás után is megmaradnak.
+
+    Ez különösen hasznos automatizmusoknál, szkripteknél vagy jeleneteknél, ahol nem kell külön leágaztatni a hívást arra, hogy a szoba épp `heat`, `cool`, `heat_cool` vagy `off` módban van.
+* **Rugalmas kapcsolókezelés:** Minden termosztát külön `switch` vagy `input_boolean` entitást kapcsol `on` / `off` állapotba fűtéshez és hűtéshez.
+    <br>Ezzel bármilyen hűtő vagy fűtő hardware triggerelése megoldható.
+* **Szenzorok:** Kötelező hőmérséklet-szenzor, <br>opcionális relatív páratartalom-szenzor (egész számra kerekítve jelenik meg a termosztát kártyán) és <br>opcionális abszolút páratartalom-szenzor.
 * **Finomhangolható hiszterézis és kompresszorvédelem:** `cold_tolerance` és `hot_tolerance` **0.1 °C-os** lépésekben, valamint `min_cycle_duration` (másodperc) közvetlenül a Config Flow-ból.
-* **Szobánként választható presetek (magyar és angol fordítással):**
+* **Választható presetek (magyar és angol fordítással):**
   * `Normál` (`none`) – mindig aktív, **emlékszik** az utoljára beállított fűtési és hűtési célhőfokra.
   * `Eco` (`eco`) – opcionális, fix értékeket tölt be a beállításokból.
   * `Távol` (`away`) – opcionális, fix értékeket tölt be a beállításokból.
@@ -44,7 +54,7 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * **OFF állapotban is átváltja a presetet:** az ütemező a `hvac_mode`-tól függetlenül vált a `Normál` és az `Éjszaka` preset között, így ha egy külső automatizmus reggel kapcsolja be a termosztátot, az már a megfelelő presetben és célhőfokon indul.
   * Csak `Normál` módból vált `Éjszaka` módra, illetve csak `Éjszaka` módból áll vissza `Normál` módra (nem írja felül pl. a `Távol`, `Eco` vagy `Felfűt` módot).
 * **Nyílászáró-figyelés ablakonként / ajtónként (ha a `Szellőztetés` preset engedélyezve van):**
-  * Egy vagy több `binary_sensor` megadása **külön nyitási** (hány perc után váltson `Szellőztetés` módra) és **zárási** (hány perc után álljon vissza) késleltetéssel.
+  * Egy vagy több `binary_sensor` megadása **külön nyitási** és **zárási** késleltetéssel (hány perc után váltson `Szellőztetés` módra, az ablak(ok) bezárása után hány perccel álljon vissza).
   * Megjegyzi a szellőztetés előtti presetet (`last_preset`), és ablakzárás után arra áll vissza (az éjszakai ütemezéssel is összhangban).
 
 ---
