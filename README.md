@@ -296,6 +296,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v2.0.3` (2027-01-01)
+* **Bug-fix:** Night preset automatikus váltásának hibajavítása.
+
 ### `v2.0.2` (2027-01-01)
 * **Hozzáadva:** Független „olcsó energia” külső jelzés (`cheap_energy_entity`, `cheap_energy_color`, `cheap_energy_style`: `glow` | `border` | `both`), amely a `hvac_mode` és `hvac_action` állapottól függetlenül jeleníti meg az aktív olcsó áramú időszakot.
 * **Módosítva:** A külső ragyogás/keret megőrzése érdekében a `ha-card` `overflow: visible`-re váltott, a grafikon/fejléc vágása a `.top-area` konténerbe került; a vizuális kártyaszerkesztő (`RoomThermostatCardEditor`) bővült az olcsó energia beállításaival.

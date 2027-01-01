@@ -495,9 +495,30 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         # Éjszakai ütemezés
         if self._night_schedule_enabled:
             self._register_night_schedules()
+            await self._async_evaluate_night_schedule_catchup()
 
         await self._async_control_hvac()
         self.async_write_ha_state()
+
+    async def _async_evaluate_night_schedule_catchup(self) -> None:
+        """Naplózza az aktuális éjszakai ütemezési ablakot induláskor/reloadkor."""
+        now_local = dt_util.now()
+        today_wk = self._is_weekend_today()
+        tomorrow_wk = self._is_weekend_tomorrow()
+        start_t = self._night_start_weekend if tomorrow_wk else self._night_start_workday
+        end_t = self._night_end_weekend if today_wk else self._night_end_workday
+        _LOGGER.debug(
+            "Night schedule catchup check (%s): now=%s today_wk=%s tomorrow_wk=%s start=%s end=%s preset=%s start_sw=%s end_sw=%s",
+            self.entity_id or self._entry.entry_id,
+            now_local.strftime("%H:%M:%S"),
+            today_wk,
+            tomorrow_wk,
+            start_t,
+            end_t,
+            self._preset_mode,
+            self._is_auto_night_start_enabled(),
+            self._is_auto_night_end_enabled(),
+        )
 
     def _schedule_startup_opening_recheck(self) -> None:
         """2 perccel indulás után újra ellenőrzi a nyílászárókat (Zigbee visszatéréshez)."""
@@ -602,6 +623,14 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             self._startup_opening_check_timer = None
 
     def _register_night_schedules(self) -> None:
+        _LOGGER.debug(
+            "Registering night schedules for %s: start_wd=%s start_we=%s end_wd=%s end_we=%s",
+            self.entity_id or self._entry.entry_id,
+            self._night_start_workday,
+            self._night_start_weekend,
+            self._night_end_workday,
+            self._night_end_weekend,
+        )
         for t, is_weekend_target in (
             (self._night_start_workday, False),
             (self._night_start_weekend, True),
@@ -634,12 +663,20 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             )
 
     async def _async_night_start_trigger(self, for_weekend: bool) -> None:
-        if not self._is_auto_night_start_enabled():
-            return
-        if self._is_weekend_tomorrow() != for_weekend:
+        enabled = self._is_auto_night_start_enabled()
+        tomorrow_wk = self._is_weekend_tomorrow()
+        _LOGGER.debug(
+            "Night start trigger (%s): for_weekend=%s tomorrow_wk=%s enabled=%s preset=%s",
+            self.entity_id or self._entry.entry_id,
+            for_weekend,
+            tomorrow_wk,
+            enabled,
+            self._preset_mode,
+        )
+        if not enabled or tomorrow_wk != for_weekend:
             return
         if self._preset_mode == PRESET_VENTILATION:
-            if self._preset_before_ventilation == PRESET_NONE:
+            if self._preset_before_ventilation in (None, PRESET_NONE):
                 self._preset_before_ventilation = PRESET_NIGHT
                 self.async_write_ha_state()
             return
@@ -647,9 +684,17 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             await self._async_apply_preset(PRESET_NIGHT, manual=False)
 
     async def _async_night_end_trigger(self, for_weekend: bool) -> None:
-        if not self._is_auto_night_end_enabled():
-            return
-        if self._is_weekend_today() != for_weekend:
+        enabled = self._is_auto_night_end_enabled()
+        today_wk = self._is_weekend_today()
+        _LOGGER.debug(
+            "Night end trigger (%s): for_weekend=%s today_wk=%s enabled=%s preset=%s",
+            self.entity_id or self._entry.entry_id,
+            for_weekend,
+            today_wk,
+            enabled,
+            self._preset_mode,
+        )
+        if not enabled or today_wk != for_weekend:
             return
         if self._preset_mode == PRESET_VENTILATION:
             if self._preset_before_ventilation == PRESET_NIGHT:
