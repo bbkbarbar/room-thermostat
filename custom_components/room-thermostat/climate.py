@@ -503,6 +503,11 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             self._register_night_schedules()
             await self._async_evaluate_night_schedule_catchup()
 
+        runtime = self.hass.data.setdefault("room_thermostat_entities", {}).setdefault(
+            self._entry.entry_id, {}
+        )
+        runtime["climate"] = self
+
         await self._async_control_hvac()
         self.async_write_ha_state()
 
@@ -614,7 +619,25 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             self._preset_before_ventilation = None
             await self._async_apply_preset(restore, manual=False)
 
+    async def async_request_night_preset_from_button(self) -> None:
+        """Automatizmusokhoz szánt night-preset kérés: szellőztetés alatt csak a visszatérési presetet írja át."""
+        if PRESET_NIGHT not in self._enabled_presets:
+            return
+        if self._preset_mode == PRESET_VENTILATION:
+            self._preset_before_ventilation = PRESET_NIGHT
+            _LOGGER.debug(
+                "Night button pressed during ventilation (%s): preset_before_ventilation set to %s",
+                self.entity_id or self._entry.entry_id,
+                PRESET_NIGHT,
+            )
+            self.async_write_ha_state()
+            return
+        await self._async_apply_preset(PRESET_NIGHT, manual=False)
+
     async def async_will_remove_from_hass(self) -> None:
+        runtime = self.hass.data.get("room_thermostat_entities", {}).get(self._entry.entry_id)
+        if runtime and runtime.get("climate") is self:
+            runtime.pop("climate", None)
         for unsub in self._unsub_listeners:
             unsub()
         self._unsub_listeners.clear()

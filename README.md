@@ -50,9 +50,13 @@ Egyszerű, letisztult, teljes egészében a **Home Assistant UI-ból (Config Flo
   * **OFF állapotban is átváltja a presetet:** az ütemező a `hvac_mode`-tól függetlenül vált a `Normál` és az `Éjszaka` preset között, így ha egy külső automatizmus reggel kapcsolja be a termosztátot, az már a megfelelő presetben és célhőfokon indul.
   * Csak `Normál` módból vált `Éjszaka` módra, illetve csak `Éjszaka` módból áll vissza `Normál` módra (nem írja felül pl. a `Távol`, `Eco` vagy `Felfűt` módot).
   * **Felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú, állapotmegtartó (`RestoreEntity`) kapcsoló jelenik meg az eszközhöz (**Auto Night Start** és **Auto Night End**). Ezekkel ideiglenes helyzetekben (pl. vendégszobás használat) a konfiguráció elállítása nélkül tiltható le az automatikus éjszakai belépés vagy kilépés.
+* **Automatizmus-barát Éjszakai preset gomb (`button.set_night_preset`):**
+  * Ha a `night` preset engedélyezve van, az eszközhöz létrejön a **Set Night Preset** gomb entitás (`button.py`), amely a kézi preset-állítással szemben automatizmusokból is biztonságosan kérheti az `Éjszaka` módot.
+  * Ha a termosztát **nem** `ventilation` módban van (pl. `none`, `away`, `eco`, `boost`), azonnal `night` presetre vált.
+  * Ha **szellőztetés (`ventilation`)** módban van, nem szakítja meg a szellőztetést, hanem a `preset_before_ventilation` értékét `night`-ra állítja, így az ablak becsukásakor automatikusan `night` presetre tér vissza.
 * **Nyílászáró-figyelés ablakonként / ajtónként (ha a `Szellőztetés` preset engedélyezve van):**
   * Egy vagy több `binary_sensor` megadása **külön nyitási** és **zárási** késleltetéssel (hány perc után váltson `Szellőztetés` módra, az ablak(ok) bezárása után hány perccel álljon vissza).
-  * Megjegyzi a szellőztetés előtti presetet (`preset_before_ventilation`), és ablakzárás után arra áll vissza (az éjszakai ütemezéssel is összhangban).
+  * Megjegyzi a szellőztetés előtti presetet (`preset_before_ventilation`), és ablakzárás után arra áll vissza (az éjszakai ütemezéssel és a `Set Night Preset` gombbal is összhangban).
 * **Visszamenőleges fűtés/hűtés aktivitás-sáv (`show_graph_hvac_action: true`):** a grafikon legalsó, vékony idővonalában jelzi, mikor volt ténylegesen aktív a `heating` vagy `cooling` kimenet (élő horgonyzással, testreszabható színekkel: `graph_heating_color`, `graph_cooling_color`).
 
 ---
@@ -269,6 +273,7 @@ sensors:
 | **Egyéb presetek** | Aktiváláskor mindig a Config/Options Flow-ban megadott fix értékeket veszik fel. |
 | **Éjszakai ütemezés (este)** | Ha az `Auto Night Start` kapcsoló `on`, a *holnapi* nap típusa alapján `night_start_time_workday` vagy `night_start_time_weekend` időpontban `Normál` → `Éjszaka` (`off` módban is). |
 | **Éjszakai ütemezés (reggel)** | Ha az `Auto Night End` kapcsoló `on`, a *mai* nap típusa alapján `night_end_time_workday` vagy `night_end_time_weekend` időpontban `Éjszaka` → `Normál` (`off` módban is). |
+| **Éjszakai preset gomb (`button.set_night_preset`)** | Szellőztetésen kívül azonnal `Éjszaka` módra vált; szellőztetés közben a `preset_before_ventilation` értékét `Éjszaka`-ra írja át, így ablakzáráskor arra tér vissza. |
 | **Ablak/ajtó nyitva** | A megadott *nyitási késleltetés* letelte után elmenti az aktuális presetet, és átvált `Szellőztetés` módra. |
 | **Minden ablak zárva** | A megadott *zárási késleltetés* letelte után visszaáll a szellőztetés előtti presetre (ha közben nem történt kézi váltás). |
 
@@ -296,8 +301,14 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v2.0.5` (2027-01-01)
+* **Hozzáadva:** Automatizmusokhoz, script-ekhez szánt `Set Night Preset` gomb entitás (`button.py`, `button.set_night_preset`), amely a `night` preset engedélyezésekor jön létre: szellőztetésen kívül azonnal `night` módra vált, szellőztetés alatt pedig a `preset_before_ventilation` értékét `night`-ra állítja, ezáltal a nyílászáró(k) becsukása után a termosztát már nem az eredeti preset-re vált vissza, hanem az Éjszakai módra.
+
+### `v2.0.4` (2027-01-01)
+* **Módosítva:** Runtime entitás-regisztráció (`room_thermostat_entities`) a `climate` és `button` entitások összekötéséhez; javasolt a `Platform.BUTTON` felvétele az `__init__.py` platformjai közé.
+
 ### `v2.0.3-4` (2027-01-01)
-* **Bug-fix:** Night preset automatikus váltásának hibajavítása.
+* **Bug-fix:** Night preset automatikus váltásának hibajavítása (`call_soon_threadsafe` event-loop-biztos ütemezés az `async_track_time_change` és `async_call_later` callbackekben, debug naplózás és catch-up ellenőrzés).
 
 ### `v2.0.2` (2027-01-01)
 * **Hozzáadva:** Független „olcsó energia” külső jelzés (`cheap_energy_entity`, `cheap_energy_color`, `cheap_energy_style`: `glow` | `border` | `both`), amely a `hvac_mode` és `hvac_action` állapottól függetlenül jeleníti meg az aktív olcsó áramú időszakot.
