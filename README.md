@@ -301,6 +301,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v2.0.6` (2027-01-01)
+* **Fejlesztés:** Kártya UI config-ja újragondolva
+
 ### `v2.0.5` (2027-01-01)
 * **Hozzáadva:** Automatizmusokhoz, script-ekhez szánt `Set Night Preset` gomb entitás (`button.py`, `button.set_night_preset`), amely a `night` preset engedélyezésekor jön létre: szellőztetésen kívül azonnal `night` módra vált, szellőztetés alatt pedig a `preset_before_ventilation` értékét `night`-ra állítja, ezáltal a nyílászáró(k) becsukása után a termosztát már nem az eredeti preset-re vált vissza, hanem az Éjszakai módra.
 
