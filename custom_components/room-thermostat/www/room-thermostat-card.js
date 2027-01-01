@@ -70,6 +70,20 @@ function resolvePresetLabel(preset, config) {
   return PRESET_META[preset]?.label || preset;
 }
 
+function hasDualSetpointTargets(attrs) {
+  return (
+    attrs?.target_temp_low !== undefined ||
+    attrs?.target_temp_high !== undefined
+  );
+}
+
+function isDualSetpointMode(hvacMode, attrs) {
+  return (
+    hvacMode === "heat_cool" ||
+    (hvacMode === "auto" && hasDualSetpointTargets(attrs))
+  );
+}
+
 function parseCssColorLuminance(cssColor) {
   if (!cssColor || typeof cssColor !== "string") return null;
   const s = cssColor.trim().toLowerCase();
@@ -1095,7 +1109,7 @@ class RoomThermostatCard extends HTMLElement {
         return H - ((clamped - lo) / rangeV) * (H - 16) - 6;
       };
 
-      if (hvacMode === "heat_cool" || hvacMode === "auto") {
+      if (isDualSetpointMode(hvacMode, attrs)) {
         const yLow = yForTemp(attrs.target_temp_low);
         const yHigh = yForTemp(attrs.target_temp_high);
         if (yLow !== null && yHigh !== null) {
@@ -1186,7 +1200,7 @@ class RoomThermostatCard extends HTMLElement {
     const clamp = (v) =>
       Math.min(max, Math.max(min, Math.round(v * 10) / 10));
 
-    if (entity.state === "heat_cool" || entity.state === "auto") {
+    if (isDualSetpointMode(entity.state, attrs)) {
       const low = Number(attrs.target_temp_low ?? 22);
       const high = Number(attrs.target_temp_high ?? 25.5);
       if (type === "low") {
@@ -1201,7 +1215,7 @@ class RoomThermostatCard extends HTMLElement {
         });
       }
     } else {
-      const current = Number(attrs.temperature ?? 22);
+      const current = Number(attrs.temperature ?? attrs.current_temperature ?? 22);
       this._callService("set_temperature", {
         temperature: clamp(current + delta * step),
       });
@@ -1421,7 +1435,7 @@ class RoomThermostatCard extends HTMLElement {
       ? this._config.cooling_border
       : this._config.idle_border;
 
-    const isDual = hvacMode === "heat_cool" || hvacMode === "auto";
+    const isDual = isDualSetpointMode(hvacMode, attrs);
     const lowTemp = attrs.target_temp_low;
     const highTemp = attrs.target_temp_high;
     const singleTemp = attrs.temperature;

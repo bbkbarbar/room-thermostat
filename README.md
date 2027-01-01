@@ -242,6 +242,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v2.0.0` (2026-12-31)
+* **Single- vs. dual-setpoint nézet és vezérlés:** az auto mód csak akkor vált két hőfokszabályzóra, grafikon-célvonalra és dual set_temperature hívásra, ha valóban jelen van target_temp_low vagy target_temp_high; fűtés-only / temperature-alapú auto termosztátoknál egyetlen szabályzó jelenik meg.
+
 ## `v1.9.9` (2026-12-31)
 ### Javítva
   - Szellőztetés visszamenőleges jelzése a grafikonon
@@ -266,6 +269,10 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ### Javítva
 - A `RoomThermostatEntity` (`climate.py`) átállt `_attr_has_entity_name = True` és `self._attr_name = None` beállításra, így az entitás neve megegyezik az eszköz nevével, és megszűnt a Home Assistant *Javítások* figyelmeztetése.
 - Apróbb lokalizációs és névfeloldási finomítások a `climate` és `switch` entitások körül.
+* **Éjszakai ütemezés felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú kapcsoló jelenik meg az eszközhöz (`Auto Night Start` és `Auto Night End`), amelyekkel a konfiguráció módosítása nélkül tiltható le az automatikus éjszakai módra vagy abból történő visszaváltás.
+
+### `v1.8.9` (2026-12-31)
+* **Éjszakai ütemezés felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú kapcsoló jelenik meg az eszközhöz (`Auto Night Start` és `Auto Night End`), amelyekkel a konfiguráció módosítása nélkül tiltható le az automatikus éjszakai módra vagy abból történő visszaváltás.
 
 ### Javítva
 - Apróbb lokalizációs és névfeloldási finomítások a `climate` és `switch` entitások körül.
@@ -286,7 +293,6 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 - A full Home Assistant restart and browser hard refresh (`Ctrl+F5`) are recommended after updating translation files so cached frontend strings refresh.
 
 ### `v1.8.9` (2026-12-31)
-* **Éjszakai ütemezés felülbíráló kapcsolók (`switch`):** ha a `night` preset engedélyezve van, két alapértelmezett `on` állapotú kapcsoló jelenik meg az eszközhöz (`Auto Night Start` és `Auto Night End`), amelyekkel a konfiguráció módosítása nélkül tiltható le az automatikus éjszakai módra vagy abból történő visszaváltás.
 
 ### `v1.8.8` (2026-12-31)
 * **Rugalmas `set_temperature` és `supported_features` kezelés:** a `TARGET_TEMPERATURE` és `TARGET_TEMPERATURE_RANGE` képességek mindig engedélyezettek (így a HA validáció nem dob hibát `heat`/`cool` módban sem), a `target_temp_low` / `target_temp_high` paraméterek pedig bármilyen módban (`off`, `heat`, `cool`, `heat_cool`) a megfelelő oldalra mentődnek, míg a `temperature` paraméter `off`/`heat`/`heat_cool` módban a fűtési, `cool` módban a hűtési célt frissíti.
