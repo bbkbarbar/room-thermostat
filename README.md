@@ -142,6 +142,10 @@ idle_border: "1px solid rgba(255, 255, 255, 0.15)"
 show_graph_hvac_action: true
 graph_heating_color: "#ff7043"
 graph_cooling_color: "#2196f3"
+mode_labels:
+  auto: "Készenlét"
+graph_overlay_entity: sensor.padlofutes_effektiv_celhomerseklet_2
+graph_overlay_color: "#ff7043"
 sensors:
   - name: Szellőztetés
     entity: sensor.nappali_szelloztetes
@@ -193,6 +197,10 @@ sensors:
 | `theme` | Nem | `"auto"` | Témafelismerés módja: `"auto"` (DOM-luminancia alapú), `"light"` vagy `"dark"`. |
 | `light_heating_bg` | Nem | *krém/narancs réteg* | Háttér aktív fűtés közben világos témában. |
 | `light_cooling_bg` | Nem | *világoskék réteg* | Háttér aktív hűtés közben világos témában. |
+| `graph_overlay_entity` | Nem | *-* | Bármilyen egyéb a kártya grafikonján megjelnítendő számértéket tartalmazó adat. |
+| `graph_overlay_color` | Nem | *-* | Háttér aktív hűtés közben világos témában. |
+: sensor.kulso_homerseklet
+graph_overlay_color: "#ab47bc"
 
 ---
 
