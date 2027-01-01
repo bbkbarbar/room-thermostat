@@ -296,7 +296,7 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
-### `v2.0.3` (2027-01-01)
+### `v2.0.3-4` (2027-01-01)
 * **Bug-fix:** Night preset automatikus váltásának hibajavítása.
 
 ### `v2.0.2` (2027-01-01)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, time, timedelta
 import logging
-from typing import Any
+from typing import Any, Coroutine
 
 from homeassistant.components.climate import (
     ATTR_TARGET_TEMP_HIGH,
@@ -118,6 +118,12 @@ def _parse_time_str(val: str | time | None, fallback: str) -> time:
     raw = val or fallback
     parts = [int(p) for p in str(raw).split(":")]
     return time(hour=parts[0], minute=parts[1], second=parts[2] if len(parts) > 2 else 0)
+
+
+@callback
+def _schedule_coro(hass: HomeAssistant, coro: Coroutine[Any, Any, Any]) -> None:
+    """Thread-safe módon ütemez egy koroutint a Home Assistant event loopján."""
+    hass.loop.call_soon_threadsafe(hass.async_create_task, coro)
 
 
 async def async_setup_entry(
@@ -530,8 +536,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
         self._startup_opening_check_timer = async_call_later(
             self.hass,
             STARTUP_OPENING_CHECK_DELAY_SECONDS,
-            lambda _now: self.hass.async_create_task(
-                self._async_startup_opening_recheck()
+            lambda _now: _schedule_coro(
+                self.hass, self._async_startup_opening_recheck()
             ),
         )
 
@@ -588,8 +594,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                     self._opening_timers[eid] = async_call_later(
                         self.hass,
                         delay_min * 60,
-                        lambda _now, entity_id=eid: self.hass.async_create_task(
-                            self._async_handle_opening_triggered(entity_id)
+                        lambda _now, entity_id=eid: _schedule_coro(
+                            self.hass, self._async_handle_opening_triggered(entity_id)
                         ),
                     )
             if (
@@ -638,8 +644,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             self._unsub_listeners.append(
                 async_track_time_change(
                     self.hass,
-                    lambda _now, wk=is_weekend_target: self.hass.async_create_task(
-                        self._async_night_start_trigger(wk)
+                    lambda _now, wk=is_weekend_target: _schedule_coro(
+                        self.hass, self._async_night_start_trigger(wk)
                     ),
                     hour=t.hour,
                     minute=t.minute,
@@ -653,8 +659,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
             self._unsub_listeners.append(
                 async_track_time_change(
                     self.hass,
-                    lambda _now, wk=is_weekend_target: self.hass.async_create_task(
-                        self._async_night_end_trigger(wk)
+                    lambda _now, wk=is_weekend_target: _schedule_coro(
+                        self.hass, self._async_night_end_trigger(wk)
                     ),
                     hour=t.hour,
                     minute=t.minute,
@@ -767,8 +773,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                 self._opening_timers[entity_id] = async_call_later(
                     self.hass,
                     delay_min * 60,
-                    lambda _now, eid=entity_id: self.hass.async_create_task(
-                        self._async_handle_opening_triggered(eid)
+                    lambda _now, eid=entity_id: _schedule_coro(
+                        self.hass, self._async_handle_opening_triggered(eid)
                     ),
                 )
         elif new_state.state == STATE_OFF:
@@ -788,8 +794,8 @@ class RoomThermostatEntity(ClimateEntity, RestoreEntity):
                         self._close_timer = async_call_later(
                             self.hass,
                             close_delay_min * 60,
-                            lambda _now: self.hass.async_create_task(
-                                self._async_handle_all_openings_closed()
+                            lambda _now: _schedule_coro(
+                                self.hass, self._async_handle_all_openings_closed()
                             ),
                         )
                 self.async_write_ha_state()
