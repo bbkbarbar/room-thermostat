@@ -93,6 +93,18 @@ function isDualSetpointMode(hvacMode, attrs) {
   );
 }
 
+function isEntityActiveFlag(stateObj) {
+  if (!stateObj) return false;
+  const raw = stateObj.state;
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "number") return raw !== 0;
+  if (typeof raw === "string") {
+    const s = raw.trim().toLowerCase();
+    return s === "on" || s === "true" || s === "1";
+  }
+  return false;
+}
+
 function parseCssColorLuminance(cssColor) {
   if (!cssColor || typeof cssColor !== "string") return null;
   const s = cssColor.trim().toLowerCase();
@@ -300,6 +312,9 @@ class RoomThermostatCard extends HTMLElement {
       graph_cooling_color: "#2196f3",
       graph_overlay_entity: "",
       graph_overlay_color: "#ab47bc",
+      cheap_energy_entity: "",
+      cheap_energy_color: "#2e7d32",
+      cheap_energy_style: "glow",
     };
   }
 
@@ -317,6 +332,9 @@ class RoomThermostatCard extends HTMLElement {
       theme: "auto", // "auto" | "dark" | "light"
       mode_labels: {},
       preset_labels: {},
+      cheap_energy_entity: "",
+      cheap_energy_color: "#2e7d32",
+      cheap_energy_style: "glow", // "glow" | "border" | "both"
       show_graph: false,
       show_graph_target: false,
       show_graph_ventilation: false,
@@ -379,6 +397,12 @@ class RoomThermostatCard extends HTMLElement {
 
   _getEntity() {
     return this._hass?.states?.[this._config.entity];
+  }
+
+  _isCheapEnergyActive() {
+    const entityId = String(this._config?.cheap_energy_entity || "").trim();
+    if (!entityId) return false;
+    return isEntityActiveFlag(this._hass?.states?.[entityId]);
   }
 
   _resolveHumidityEntity(entity) {
@@ -1294,7 +1318,15 @@ class RoomThermostatCard extends HTMLElement {
     return rows;
   }
 
-  _computeRenderKey(entity, rows, hasHumiditySensor, hasAbsHumiditySensor, seriesBundle, isDark) {
+  _computeRenderKey(
+    entity,
+    rows,
+    hasHumiditySensor,
+    hasAbsHumiditySensor,
+    seriesBundle,
+    isDark,
+    cheapEnergyActive
+  ) {
     const attrs = entity.attributes;
     const pts = seriesBundle?.points || [];
     const lastPt = pts.length ? pts[pts.length - 1] : null;
@@ -1312,6 +1344,10 @@ class RoomThermostatCard extends HTMLElement {
       this._config.theme,
       this._config.mode_labels,
       this._config.preset_labels,
+      cheapEnergyActive,
+      this._config.cheap_energy_entity,
+      this._config.cheap_energy_color,
+      this._config.cheap_energy_style,
       entity.state,
       attrs.hvac_action,
       attrs.preset_mode,
@@ -1388,6 +1424,7 @@ class RoomThermostatCard extends HTMLElement {
     const hasHumiditySensor = Boolean(humidityEntity);
     const absHumidityEntity = this._resolveAbsoluteHumidityEntity(entity);
     const hasAbsHumiditySensor = Boolean(absHumidityEntity);
+    const cheapEnergyActive = this._isCheapEnergyActive();
     const rows = this._buildSensorRows(entity);
     const seriesBundle = this._config.show_graph
       ? this._getAnchoredSeries(entity, humidityEntity, absHumidityEntity)
@@ -1399,7 +1436,8 @@ class RoomThermostatCard extends HTMLElement {
       hasHumiditySensor,
       hasAbsHumiditySensor,
       seriesBundle,
-      isDark
+      isDark,
+      cheapEnergyActive
     );
     if (this._renderedKey === renderKey) {
       return;
@@ -1444,6 +1482,18 @@ class RoomThermostatCard extends HTMLElement {
       ? this._config.cooling_border
       : this._config.idle_border;
 
+    const cheapColor = this._config.cheap_energy_color || "#2e7d32";
+    const cheapStyle = this._config.cheap_energy_style || "glow";
+    const cheapGlow =
+      cheapEnergyActive && (cheapStyle === "glow" || cheapStyle === "both")
+        ? `0 0 0 2px ${cheapColor}, 0 0 18px 3px color-mix(in srgb, ${cheapColor} 65%, transparent)`
+        : "none";
+    const cheapOutline =
+      cheapEnergyActive && (cheapStyle === "border" || cheapStyle === "both")
+        ? `2px solid ${cheapColor}`
+        : "none";
+    const cheapOutlineOffset = cheapStyle === "both" ? "3px" : "2px";
+
     const isDual = isDualSetpointMode(hvacMode, attrs);
     const lowTemp = attrs.target_temp_low;
     const highTemp = attrs.target_temp_high;
@@ -1463,14 +1513,19 @@ class RoomThermostatCard extends HTMLElement {
           padding: 14px 12px 12px 12px;
           backdrop-filter: ${isDark ? "blur(8px)" : "blur(4px)"};
           -webkit-backdrop-filter: ${isDark ? "blur(8px)" : "blur(4px)"};
-          transition: background 0.25s ease, border-color 0.25s ease;
+          box-shadow: ${cheapGlow};
+          outline: ${cheapOutline};
+          outline-offset: ${cheapOutlineOffset};
+          transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, outline-color 0.25s ease;
           box-sizing: border-box;
-          overflow: hidden;
+          overflow: visible;
         }
         .top-area {
           position: relative;
           margin: -14px -12px 12px -12px;
           padding: 14px 12px 10px 12px;
+          border-top-left-radius: var(--ha-card-border-radius, 12px);
+          border-top-right-radius: var(--ha-card-border-radius, 12px);
           overflow: hidden;
         }
         .bg-graph {
@@ -1897,6 +1952,11 @@ class RoomThermostatCardEditor extends HTMLElement {
     const ventStyle = c.graph_ventilation_style || "gradient";
     const forceRow = c.force_row ?? "auto";
     const themeMode = c.theme || "auto";
+    const cheapStyle = c.cheap_energy_style || "glow";
+    const cheapColor = c.cheap_energy_color || "#2e7d32";
+    const cheapColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(cheapColor)
+      ? cheapColor
+      : "#2e7d32";
     const humColor = c.graph_humidity_color || "#00bcd4";
     const humColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(humColor) ? humColor : "#00bcd4";
     const absHumColor = c.graph_absolute_humidity_color || "#fdd835";
@@ -1956,6 +2016,24 @@ class RoomThermostatCardEditor extends HTMLElement {
         </label>
         <label>Lépésköz (°C)
           <input data-k="step" data-type="number" type="number" step="0.1" value="${c.step ?? 0.1}">
+        </label>
+
+        <div class="section full">Olcsó energia jelzés</div>
+        <label>Entitás (binary_sensor / input_boolean)
+          <input data-k="cheap_energy_entity" value="${c.cheap_energy_entity || ""}" placeholder="binary_sensor.olcso_aram">
+        </label>
+        <label>Stílus
+          <select data-k="cheap_energy_style">
+            <option value="glow" ${cheapStyle === "glow" ? "selected" : ""}>glow (ragyogás)</option>
+            <option value="border" ${cheapStyle === "border" ? "selected" : ""}>border (külső keret)</option>
+            <option value="both" ${cheapStyle === "both" ? "selected" : ""}>both (mindkettő)</option>
+          </select>
+        </label>
+        <label class="full">Szín
+          <div class="color-wrap">
+            <input type="color" data-color-sync="cheap_energy_color" value="${cheapColorPickerVal}">
+            <input type="text" data-k="cheap_energy_color" value="${cheapColor}" placeholder="#2e7d32">
+          </div>
         </label>
 
         <div class="section full">Megjelenítés és méretezés</div>
