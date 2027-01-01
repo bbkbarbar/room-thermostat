@@ -1917,19 +1917,33 @@ class RoomThermostatCardEditor extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._config = {};
     this._hass = null;
+    this._emitTimer = null;
+    this._isInteracting = false;
+    this._initialized = false;
   }
 
   set hass(hass) {
     this._hass = hass;
-    this._render();
+    if (!this._initialized) {
+      this._render();
+    }
   }
 
   setConfig(config) {
-    this._config = { ...config };
-    this._render();
+    const incomingJson = JSON.stringify(config || {});
+    const currentJson = JSON.stringify(this._config || {});
+    this._config = { ...(config || {}) };
+
+    if (!this._initialized) {
+      this._render();
+      return;
+    }
+    if (!this._isInteracting && incomingJson !== currentJson) {
+      this._syncInputsFromConfig();
+    }
   }
 
-  _emit(patch) {
+  _scheduleEmit(patch, immediate = false) {
     const next = { ...this._config, ...patch };
     Object.keys(next).forEach((k) => {
       if (next[k] === "" || next[k] === undefined) {
@@ -1937,13 +1951,68 @@ class RoomThermostatCardEditor extends HTMLElement {
       }
     });
     this._config = next;
-    this.dispatchEvent(
-      new CustomEvent("config-changed", {
-        detail: { config: next },
-        bubbles: true,
-        composed: true,
-      })
-    );
+
+    if (this._emitTimer) {
+      clearTimeout(this._emitTimer);
+      this._emitTimer = null;
+    }
+
+    const fire = () => {
+      this.dispatchEvent(
+        new CustomEvent("config-changed", {
+          detail: { config: { ...this._config } },
+          bubbles: true,
+          composed: true,
+        })
+      );
+    };
+
+    if (immediate) {
+      fire();
+    } else {
+      this._emitTimer = setTimeout(fire, 180);
+    }
+  }
+
+  _toHex6(val, fallback) {
+    return typeof val === "string" && /^#[0-9a-fA-F]{6}$/.test(val.trim())
+      ? val.trim()
+      : fallback;
+  }
+
+  _syncInputsFromConfig() {
+    const c = this._config || {};
+    const root = this.shadowRoot;
+    if (!root) return;
+
+    root.querySelectorAll("[data-k]").forEach((el) => {
+      const k = el.dataset.k;
+      const type = el.dataset.type;
+      const v = c[k];
+      if (el.type === "checkbox") {
+        const defaultChecked =
+          k === "show_header" || k === "show_action" || k === "show_humidity";
+        el.checked = v === undefined ? defaultChecked : Boolean(v);
+      } else if (type === "force_row") {
+        el.value = v === true ? "true" : v === false ? "false" : "auto";
+      } else {
+        el.value = v ?? "";
+      }
+    });
+
+    const colorDefaults = {
+      cheap_energy_color: "#2e7d32",
+      graph_heating_color: "#ff7043",
+      graph_cooling_color: "#2196f3",
+      graph_humidity_color: "#00bcd4",
+      graph_absolute_humidity_color: "#fdd835",
+      graph_overlay_color: "#ab47bc",
+    };
+
+    Object.entries(colorDefaults).forEach(([k, fb]) => {
+      const picker = root.querySelector(`input[type="color"][data-color-sync="${k}"]`);
+      if (picker) picker.value = this._toHex6(c[k], fb);
+    });
   }
 
   _render() {
@@ -1953,24 +2022,19 @@ class RoomThermostatCardEditor extends HTMLElement {
     const forceRow = c.force_row ?? "auto";
     const themeMode = c.theme || "auto";
     const cheapStyle = c.cheap_energy_style || "glow";
-    const cheapColor = c.cheap_energy_color || "#2e7d32";
-    const cheapColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(cheapColor)
-      ? cheapColor
-      : "#2e7d32";
-    const humColor = c.graph_humidity_color || "#00bcd4";
-    const humColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(humColor) ? humColor : "#00bcd4";
-    const absHumColor = c.graph_absolute_humidity_color || "#fdd835";
-    const absHumColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(absHumColor)
-      ? absHumColor
-      : "#fdd835";
-    const heatColor = c.graph_heating_color || "#ff7043";
-    const heatColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(heatColor) ? heatColor : "#ff7043";
-    const coolColor = c.graph_cooling_color || "#2196f3";
-    const coolColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(coolColor) ? coolColor : "#2196f3";
-    const overlayColor = c.graph_overlay_color || "#ab47bc";
-    const overlayColorPickerVal = /^#[0-9a-fA-F]{6}$/.test(overlayColor)
-      ? overlayColor
-      : "#ab47bc";
+
+    const colorField = (label, key, fallback, placeholder = "") => {
+      const val = c[key] || fallback;
+      const hex = this._toHex6(val, fallback);
+      return `
+        <label>${label}
+          <div class="color-wrap">
+            <input type="color" data-color-sync="${key}" value="${hex}">
+            <input type="text" data-k="${key}" value="${val}" placeholder="${placeholder || fallback}">
+          </div>
+        </label>
+      `;
+    };
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -1979,8 +2043,8 @@ class RoomThermostatCardEditor extends HTMLElement {
         label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secondary-text-color); }
         .row { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--primary-text-color); }
         .color-wrap { display: flex; align-items: center; gap: 8px; }
-        .color-wrap input[type="color"] { width: 42px; height: 36px; padding: 2px; border-radius: 6px; border: 1px solid var(--divider-color, #555); background: transparent; cursor: pointer; }
-        .color-wrap input[type="text"] { flex: 1; }
+        .color-wrap input[type="color"] { width: 42px; height: 36px; padding: 2px; border-radius: 6px; border: 1px solid var(--divider-color, #555); background: transparent; cursor: pointer; flex: 0 0 auto; }
+        .color-wrap input[type="text"] { flex: 1; min-width: 0; }
         input, select {
           padding: 8px; border-radius: 6px;
           border: 1px solid var(--divider-color, #555);
@@ -2029,12 +2093,7 @@ class RoomThermostatCardEditor extends HTMLElement {
             <option value="both" ${cheapStyle === "both" ? "selected" : ""}>both (mindkettő)</option>
           </select>
         </label>
-        <label class="full">Szín
-          <div class="color-wrap">
-            <input type="color" data-color-sync="cheap_energy_color" value="${cheapColorPickerVal}">
-            <input type="text" data-k="cheap_energy_color" value="${cheapColor}" placeholder="#2e7d32">
-          </div>
-        </label>
+        <div class="full">${colorField("Szín", "cheap_energy_color", "#2e7d32")}</div>
 
         <div class="section full">Megjelenítés és méretezés</div>
         <label class="row"><input data-k="show_header" data-type="bool" type="checkbox" ${c.show_header !== false ? "checked" : ""}> Fejléc</label>
@@ -2059,39 +2118,14 @@ class RoomThermostatCardEditor extends HTMLElement {
             <option value="line" ${ventStyle === "line" ? "selected" : ""}>line</option>
           </select>
         </label>
-        <label>Fűtés aktivitás színe
-          <div class="color-wrap">
-            <input type="color" data-color-sync="graph_heating_color" value="${heatColorPickerVal}">
-            <input type="text" data-k="graph_heating_color" value="${heatColor}" placeholder="#ff7043">
-          </div>
-        </label>
-        <label>Hűtés aktivitás színe
-          <div class="color-wrap">
-            <input type="color" data-color-sync="graph_cooling_color" value="${coolColorPickerVal}">
-            <input type="text" data-k="graph_cooling_color" value="${coolColor}" placeholder="#2196f3">
-          </div>
-        </label>
-        <label>Relatív pára színe
-          <div class="color-wrap">
-            <input type="color" data-color-sync="graph_humidity_color" value="${humColorPickerVal}">
-            <input type="text" data-k="graph_humidity_color" value="${humColor}" placeholder="#00bcd4">
-          </div>
-        </label>
-        <label>Abszolút pára színe
-          <div class="color-wrap">
-            <input type="color" data-color-sync="graph_absolute_humidity_color" value="${absHumColorPickerVal}">
-            <input type="text" data-k="graph_absolute_humidity_color" value="${absHumColor}" placeholder="#fdd835">
-          </div>
-        </label>
+        ${colorField("Fűtés aktivitás színe", "graph_heating_color", "#ff7043")}
+        ${colorField("Hűtés aktivitás színe", "graph_cooling_color", "#2196f3")}
+        ${colorField("Relatív pára színe", "graph_humidity_color", "#00bcd4")}
+        ${colorField("Abszolút pára színe", "graph_absolute_humidity_color", "#fdd835")}
         <label>Overlay entitás (közös skála)
           <input data-k="graph_overlay_entity" value="${c.graph_overlay_entity || ""}" placeholder="sensor.kulso_homerseklet">
         </label>
-        <label>Overlay vonal színe
-          <div class="color-wrap">
-            <input type="color" data-color-sync="graph_overlay_color" value="${overlayColorPickerVal}">
-            <input type="text" data-k="graph_overlay_color" value="${overlayColor}" placeholder="#ab47bc">
-          </div>
-        </label>
+        ${colorField("Overlay vonal színe", "graph_overlay_color", "#ab47bc")}
         <label>Órák száma
           <input data-k="graph_hours" data-type="number" type="number" min="1" max="168" value="${c.graph_hours ?? 12}">
         </label>
@@ -2115,25 +2149,61 @@ class RoomThermostatCardEditor extends HTMLElement {
       </div>
     `;
 
+    this._initialized = true;
+
+    const parseElValue = (el) => {
+      const type = el.dataset.type;
+      if (type === "bool") return el.checked;
+      if (type === "number") return el.value === "" ? undefined : Number(el.value);
+      if (type === "force_row") {
+        return el.value === "true" ? true : el.value === "false" ? false : "auto";
+      }
+      return el.value;
+    };
+
     this.shadowRoot.querySelectorAll("[data-k]").forEach((el) => {
-      const ev = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
-      el.addEventListener(ev, () => {
-        const key = el.dataset.k;
-        const type = el.dataset.type;
-        let val = el.value;
-        if (type === "bool") val = el.checked;
-        else if (type === "number") val = val === "" ? undefined : Number(val);
-        else if (type === "force_row") val = val === "true" ? true : val === "false" ? false : "auto";
-        this._emit({ [key]: val });
+      const key = el.dataset.k;
+      el.addEventListener("focusin", () => {
+        this._isInteracting = true;
+      });
+      el.addEventListener("focusout", () => {
+        this._isInteracting = false;
+        this._scheduleEmit({ [key]: parseElValue(el) }, true);
+      });
+      el.addEventListener("input", () => {
+        const val = parseElValue(el);
+        const picker = this.shadowRoot.querySelector(
+          `input[type="color"][data-color-sync="${key}"]`
+        );
+        if (picker && typeof val === "string" && /^#[0-9a-fA-F]{6}$/.test(val.trim())) {
+          picker.value = val.trim();
+        }
+        this._scheduleEmit({ [key]: val }, el.type === "checkbox");
+      });
+      el.addEventListener("change", () => {
+        this._scheduleEmit({ [key]: parseElValue(el) }, true);
       });
     });
 
     this.shadowRoot.querySelectorAll("[data-color-sync]").forEach((picker) => {
+      const key = picker.dataset.colorSync;
+      picker.addEventListener("focusin", () => {
+        this._isInteracting = true;
+      });
       picker.addEventListener("input", () => {
-        const key = picker.dataset.colorSync;
-        const textInput = this.shadowRoot.querySelector(`input[type="text"][data-k="${key}"]`);
+        const textInput = this.shadowRoot.querySelector(
+          `input[type="text"][data-k="${key}"]`
+        );
         if (textInput) textInput.value = picker.value;
-        this._emit({ [key]: picker.value });
+        this._scheduleEmit({ [key]: picker.value }, false);
+      });
+      picker.addEventListener("change", () => {
+        this._isInteracting = false;
+        const textInput = this.shadowRoot.querySelector(
+          `input[type="text"][data-k="${key}"]`
+        );
+        if (textInput) textInput.value = picker.value;
+        this._scheduleEmit({ [key]: picker.value }, true);
       });
     });
   }
