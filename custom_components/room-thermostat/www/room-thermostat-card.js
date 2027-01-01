@@ -70,10 +70,19 @@ function resolvePresetLabel(preset, config) {
   return PRESET_META[preset]?.label || preset;
 }
 
+function isValidTempAttr(val) {
+  if (val === undefined || val === null || val === "") return false;
+  if (typeof val === "string") {
+    const s = val.trim().toLowerCase();
+    if (s === "unavailable" || s === "unknown" || s === "none") return false;
+  }
+  return Number.isFinite(Number(val));
+}
+
 function hasDualSetpointTargets(attrs) {
   return (
-    attrs?.target_temp_low !== undefined ||
-    attrs?.target_temp_high !== undefined
+    isValidTempAttr(attrs?.target_temp_low) ||
+    isValidTempAttr(attrs?.target_temp_high)
   );
 }
 
