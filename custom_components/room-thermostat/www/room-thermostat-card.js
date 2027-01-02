@@ -342,6 +342,7 @@ class RoomThermostatCard extends HTMLElement {
       show_graph_absolute_humidity: false,
       graph_absolute_humidity_color: "#fdd835",
       show_abs_humidity_inline: "auto",
+      abs_humidity_muted: false,
       show_graph_hvac_action: false,
       graph_heating_color: "#ff7043",
       graph_cooling_color: "#2196f3",
@@ -372,6 +373,7 @@ class RoomThermostatCard extends HTMLElement {
       show_header: true,
       show_humidity: true,
       show_abs_humidity_inline: "auto", // "auto" | true | false
+      abs_humidity_muted: false,
       show_action: true,
       font_scale: 1,
       force_row: "auto", // "auto" | true | false
@@ -1626,8 +1628,9 @@ class RoomThermostatCard extends HTMLElement {
       const forceRow = this._config.force_row;
       const tightLayout = forceRow === true && (isDual || hasExtraSensors);
 
+      const mutedClass = this._config.abs_humidity_muted === true ? " muted" : "";
       const valueHtml = absStr
-        ? `${relStr} <span class="abs-hum-inline${tightLayout ? " compact" : ""}">${absStr}</span>`
+        ? `${relStr} <span class="abs-hum-inline${mutedClass}${tightLayout ? " compact" : ""}">${absStr}</span>`
         : relStr;
 
       rows.push({
@@ -1671,6 +1674,7 @@ class RoomThermostatCard extends HTMLElement {
       this._config.cheap_energy_color,
       this._config.cheap_energy_style,
       this._config.show_abs_humidity_inline,
+      this._config.abs_humidity_muted,
       entity.state,
       attrs.hvac_action,
       attrs.preset_mode,
@@ -1939,10 +1943,14 @@ class RoomThermostatCard extends HTMLElement {
           text-align: left;
         }
         .abs-hum-inline {
-          color: var(--secondary-text-color);
+          color: inherit;
           font-size: 0.88em;
           font-weight: 400;
           margin-left: 2px;
+        }
+        .abs-hum-inline.muted {
+          color: var(--secondary-text-color);
+          opacity: 0.72;
         }
         .abs-hum-inline.compact {
           display: none;
@@ -2449,6 +2457,7 @@ class RoomThermostatCardEditor extends HTMLElement {
             <option value="false" ${inlineAbsHum === false ? "selected" : ""}>false (kikapcsolva)</option>
           </select>
         </label>
+        <label class="row"><input data-k="abs_humidity_muted" data-type="bool" type="checkbox" ${c.abs_humidity_muted === true ? "checked" : ""}> Halványított abszolút pára</label>
 
         <div class="section full">Olcsó energia jelzés</div>
         <label>Entitás (binary_sensor / input_boolean)

@@ -238,6 +238,7 @@ sensors:
 | `setpoint_history` | Nem | `"line"` | Célérték-megjelenítés módja: `"off"`, `"line"` (aktuális szaggatott vonal), `"history"` (historikus sorozat) vagy `"both"` (historikus + aktuális). |
 | `setpoint_step` | Nem | `true` | Lépcsős (`stepAfter`) illesztés a historikus célérték-sorozathoz, ablakhatár-előtti carry-forward kitöltéssel. |
 | `show_abs_humidity_inline` | Nem | `"auto"` | Abszolút páratartalom kiírása a `Pára:` sorban (`"auto"` = ha elfér, `true`, `false`). |
+| `abs_humidity_muted` | Nem | `false` | Ha `true`, az inline abszolút páratartalom halványított (`secondary-text-color`) stílust kap; alapból ugyanazzal a színnel jelenik meg, mint a relatív érték. |
 | `show_graph_ventilation` | Nem | `false` | Visszamenőleges szellőztetési időszakok jelölése a grafikonon. |
 | `show_graph_humidity` | Nem | `false` | Opcionális relatív páratartalom-grafikon a háttérben (csak ha van páratartalom-szenzor a termosztáthoz/kártyához). |
 | `graph_humidity_color` | Nem | `"#00bcd4"` | A relatív páratartalom-grafikon vonal- és kitöltésszíne (HEX vagy CSS szín). |
@@ -303,6 +304,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v2.0.9` (2027-01-02)
+* **Módosítva:** Az inline abszolút páratartalom alapértelmezettként a relatív értékével azonos színben jelenik meg; a halványítás külön `abs_humidity_muted` (alapértelmezett: `false`) opcióval kapcsolható be.
 
 ### `v2.0.8` (2027-01-02)
 * **Hozzáadva:** Historikus és lépcsős (`step`) célérték-megjelenítés a grafikonon (`setpoint_history`: `off` | `line` | `history` | `both`, `setpoint_step`), carry-forward ablakhatár-kitöltéssel és dual-setpoint (`target_temp_low` / `target_temp_high`) támogatással.
