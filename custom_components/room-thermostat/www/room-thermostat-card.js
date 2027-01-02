@@ -161,6 +161,34 @@ function anchorSeriesWithLive(points, liveSample, maxGapMs = LIVE_ANCHOR_MAX_GAP
   return out;
 }
 
+function normalizeSetpointHistoryMode(val) {
+  const s = String(val || "line").toLowerCase();
+  if (s === "off" || s === "line" || s === "history" || s === "both") {
+    return s;
+  }
+  return "line";
+}
+
+function carryForwardStepSeries(pts, startMs, fallbackValue) {
+  const valid = (Array.isArray(pts) ? pts : [])
+    .filter((p) => p && Number.isFinite(p.t) && Number.isFinite(p.v))
+    .sort((a, b) => a.t - b.t);
+
+  if (valid.length === 0) {
+    if (!Number.isFinite(fallbackValue)) return [];
+    return [{ t: startMs, v: fallbackValue, carried: true }];
+  }
+
+  const out = [];
+  if (valid[0].t > startMs) {
+    out.push({ t: startMs, v: valid[0].v, carried: true });
+  }
+  for (const p of valid) {
+    out.push({ t: Math.max(startMs, p.t), v: p.v });
+  }
+  return out;
+}
+
 class RoomThermostatCard extends HTMLElement {
   constructor() {
     super();
@@ -173,9 +201,13 @@ class RoomThermostatCard extends HTMLElement {
     this._humidityPoints = [];
     this._absHumidityPoints = [];
     this._overlayPoints = [];
+    this._setpointHistory = [];
+    this._setpointLowHistory = [];
+    this._setpointHighHistory = [];
     this._ventIntervals = [];
     this._ventOpenOngoing = false;
     this._actionIntervals = [];
+    this._historyStartMs = 0;
     this._historyEndMs = 0;
     this._lastGraphFetch = 0;
     this._graphFetchKey = null;
@@ -309,11 +341,14 @@ class RoomThermostatCard extends HTMLElement {
       graph_humidity_color: "#00bcd4",
       show_graph_absolute_humidity: false,
       graph_absolute_humidity_color: "#fdd835",
+      show_abs_humidity_inline: "auto",
       show_graph_hvac_action: false,
       graph_heating_color: "#ff7043",
       graph_cooling_color: "#2196f3",
       graph_overlay_entity: "",
       graph_overlay_color: "#ab47bc",
+      setpoint_history: "line",
+      setpoint_step: true,
       cheap_energy_entity: "",
       cheap_energy_color: "#2e7d32",
       cheap_energy_style: "glow",
@@ -324,10 +359,19 @@ class RoomThermostatCard extends HTMLElement {
     if (!config.entity) {
       throw new Error("Add meg az 'entity' mezőt (pl. climate.nappali)!");
     }
+    const legacyShowTarget = Boolean(config.show_graph_target);
+    const resolvedSetpointHistory =
+      config.setpoint_history !== undefined
+        ? normalizeSetpointHistoryMode(config.setpoint_history)
+        : legacyShowTarget
+        ? "line"
+        : "off";
+
     this._config = {
       step: 0.1,
       show_header: true,
       show_humidity: true,
+      show_abs_humidity_inline: "auto", // "auto" | true | false
       show_action: true,
       font_scale: 1,
       force_row: "auto", // "auto" | true | false
@@ -338,7 +382,9 @@ class RoomThermostatCard extends HTMLElement {
       cheap_energy_color: "#2e7d32",
       cheap_energy_style: "glow", // "glow" | "border" | "both"
       show_graph: false,
-      show_graph_target: false,
+      show_graph_target: legacyShowTarget,
+      setpoint_history: resolvedSetpointHistory, // "off" | "line" | "history" | "both"
+      setpoint_step: true,
       show_graph_ventilation: false,
       show_graph_humidity: false,
       graph_humidity_color: "#00bcd4",
@@ -361,6 +407,9 @@ class RoomThermostatCard extends HTMLElement {
       idle_border: "1px solid var(--divider-color, rgba(255, 255, 255, 0.12))",
       ...config,
     };
+    this._config.setpoint_history = normalizeSetpointHistoryMode(
+      this._config.setpoint_history
+    );
     this._renderedKey = null;
     this._lastGraphFetch = 0;
     this._lastObservedAction = null;
@@ -388,7 +437,7 @@ class RoomThermostatCard extends HTMLElement {
 
     if (
       this._config.show_graph &&
-      (this._lastObservedAction !== null && liveAction !== this._lastObservedAction ||
+      ((this._lastObservedAction !== null && liveAction !== this._lastObservedAction) ||
         liveVent !== this._lastObservedVent)
     ) {
       if (this._graphFetchKey) {
@@ -497,9 +546,13 @@ class RoomThermostatCard extends HTMLElement {
     this._humidityPoints = payload.humPoints;
     this._absHumidityPoints = payload.absHumPoints;
     this._overlayPoints = payload.overlayPoints || [];
+    this._setpointHistory = payload.setpointHistory || [];
+    this._setpointLowHistory = payload.setpointLowHistory || [];
+    this._setpointHighHistory = payload.setpointHighHistory || [];
     this._ventIntervals = payload.ventIntervals;
     this._ventOpenOngoing = payload.ventOpenOngoing;
     this._actionIntervals = payload.actionIntervals || [];
+    this._historyStartMs = payload.historyStartMs || 0;
     this._historyEndMs = payload.historyEndMs;
     this._graphFetchKey = fetchKey;
     this._lastGraphFetch = fetchedAt;
@@ -515,7 +568,9 @@ class RoomThermostatCard extends HTMLElement {
     const overlayEntity = String(this._config.graph_overlay_entity || "").trim() || null;
     const needVent = Boolean(this._config.show_graph_ventilation);
     const needAction = Boolean(this._config.show_graph_hvac_action);
-    const useMinimalResponse = !needVent && !needAction;
+    const setpointMode = normalizeSetpointHistoryMode(this._config.setpoint_history);
+    const needSetpointHistory = setpointMode === "history" || setpointMode === "both";
+    const useMinimalResponse = !needVent && !needAction && !needSetpointHistory;
     const humidityEntity = this._config.show_graph_humidity
       ? this._resolveHumidityEntity(entity)
       : null;
@@ -524,7 +579,7 @@ class RoomThermostatCard extends HTMLElement {
       : null;
     const hours =
       Number(this._config.graph_hours) > 0 ? Number(this._config.graph_hours) : 12;
-    const fetchKey = `${targetEntity}|${hours}|${needVent}|${needAction}|${useMinimalResponse}|${
+    const fetchKey = `${targetEntity}|${hours}|${needVent}|${needAction}|${needSetpointHistory}|${useMinimalResponse}|${
       humidityEntity || ""
     }|${absHumidityEntity || ""}|${overlayEntity || ""}|${this._config.entity}`;
     const now = Date.now();
@@ -556,7 +611,7 @@ class RoomThermostatCard extends HTMLElement {
     const start = new Date(startMs).toISOString();
 
     const entitySet = new Set([targetEntity]);
-    if (needVent || needAction) entitySet.add(this._config.entity);
+    if (needVent || needAction || needSetpointHistory) entitySet.add(this._config.entity);
     if (humidityEntity) entitySet.add(humidityEntity);
     if (absHumidityEntity) entitySet.add(absHumidityEntity);
     if (overlayEntity) entitySet.add(overlayEntity);
@@ -676,6 +731,48 @@ class RoomThermostatCard extends HTMLElement {
         }
 
         const climateSeries = findSeries(this._config.entity);
+        const setpointHistory = [];
+        const setpointLowHistory = [];
+        const setpointHighHistory = [];
+
+        if (needSetpointHistory) {
+          let lastSingle = null;
+          let lastLow = null;
+          let lastHigh = null;
+          for (const item of climateSeries) {
+            const ts = new Date(item.last_updated || item.last_changed).getTime();
+            if (Number.isNaN(ts)) continue;
+            const attrs = item?.attributes || {};
+            const state = item?.state;
+            if (state === "off") {
+              continue;
+            }
+            const dual = isDualSetpointMode(state, attrs);
+            if (dual) {
+              if (isValidTempAttr(attrs.target_temp_low)) {
+                const v = Number(attrs.target_temp_low);
+                if (v !== lastLow) {
+                  setpointLowHistory.push({ t: ts, v });
+                  lastLow = v;
+                }
+              }
+              if (isValidTempAttr(attrs.target_temp_high)) {
+                const v = Number(attrs.target_temp_high);
+                if (v !== lastHigh) {
+                  setpointHighHistory.push({ t: ts, v });
+                  lastHigh = v;
+                }
+              }
+            } else if (isValidTempAttr(attrs.temperature)) {
+              const v = Number(attrs.temperature);
+              if (v !== lastSingle) {
+                setpointHistory.push({ t: ts, v });
+                lastSingle = v;
+              }
+            }
+          }
+        }
+
         const ventIntervals = [];
         let ventOpenOngoing = false;
         if (needVent) {
@@ -753,9 +850,13 @@ class RoomThermostatCard extends HTMLElement {
           humPoints,
           absHumPoints,
           overlayPoints,
+          setpointHistory,
+          setpointLowHistory,
+          setpointHighHistory,
           ventIntervals,
           ventOpenOngoing,
           actionIntervals,
+          historyStartMs: startMs,
           historyEndMs: maxTs,
         };
         const fetchedAt = Date.now();
@@ -767,9 +868,13 @@ class RoomThermostatCard extends HTMLElement {
           humPoints: [],
           absHumPoints: [],
           overlayPoints: [],
+          setpointHistory: [],
+          setpointLowHistory: [],
+          setpointHighHistory: [],
           ventIntervals: [],
           ventOpenOngoing: false,
           actionIntervals: [],
+          historyStartMs: startMs,
           historyEndMs: now,
         };
         const fetchedAt = Date.now();
@@ -813,6 +918,37 @@ class RoomThermostatCard extends HTMLElement {
 
     const now = Date.now();
     const attrs = entity?.attributes || {};
+    const hvacMode = entity?.state;
+
+    const liveSingleSetpoint =
+      hvacMode !== "off" && isValidTempAttr(attrs.temperature)
+        ? { t: now, v: Number(attrs.temperature) }
+        : null;
+    const liveLowSetpoint =
+      hvacMode !== "off" && isValidTempAttr(attrs.target_temp_low)
+        ? { t: now, v: Number(attrs.target_temp_low) }
+        : null;
+    const liveHighSetpoint =
+      hvacMode !== "off" && isValidTempAttr(attrs.target_temp_high)
+        ? { t: now, v: Number(attrs.target_temp_high) }
+        : null;
+
+    const setpointHistory = anchorSeriesWithLive(
+      this._setpointHistory,
+      liveSingleSetpoint,
+      Number.POSITIVE_INFINITY
+    );
+    const setpointLowHistory = anchorSeriesWithLive(
+      this._setpointLowHistory,
+      liveLowSetpoint,
+      Number.POSITIVE_INFINITY
+    );
+    const setpointHighHistory = anchorSeriesWithLive(
+      this._setpointHighHistory,
+      liveHighSetpoint,
+      Number.POSITIVE_INFINITY
+    );
+
     const isCurrentlyVent =
       attrs.preset_mode === "ventilation" ||
       (Array.isArray(attrs.triggered_openings) && attrs.triggered_openings.length > 0);
@@ -864,6 +1000,9 @@ class RoomThermostatCard extends HTMLElement {
       humPoints,
       absHumPoints,
       overlayPoints,
+      setpointHistory,
+      setpointLowHistory,
+      setpointHighHistory,
       ventIntervals,
       actionIntervals,
     };
@@ -977,6 +1116,52 @@ class RoomThermostatCard extends HTMLElement {
     )}" stroke-width="1.5" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round" />`;
   }
 
+  _buildStepSeriesSvg(
+    pts,
+    W,
+    H,
+    minTGlobal,
+    maxTGlobal,
+    spanTGlobal,
+    lo,
+    hi,
+    rangeV,
+    color,
+    opacity,
+    strokeWidth,
+    dashArray,
+    useStep
+  ) {
+    const carried = carryForwardStepSeries(pts, minTGlobal, Number.NaN);
+    if (carried.length === 0) return "";
+
+    const yForTemp = (val) => {
+      const clamped = Math.min(hi, Math.max(lo, Number(val)));
+      return H - ((clamped - lo) / rangeV) * (H - 16) - 6;
+    };
+
+    const coords = carried.map((p) => ({
+      x: Math.max(0, Math.min(W, ((p.t - minTGlobal) / spanTGlobal) * W)),
+      y: yForTemp(p.v),
+    }));
+
+    let d = `M ${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)}`;
+    for (let i = 1; i < coords.length; i++) {
+      if (useStep) {
+        d += ` L ${coords[i].x.toFixed(1)},${coords[i - 1].y.toFixed(1)} L ${coords[i].x.toFixed(1)},${coords[i].y.toFixed(1)}`;
+      } else {
+        d += ` L ${coords[i].x.toFixed(1)},${coords[i].y.toFixed(1)}`;
+      }
+    }
+    const endX = Math.max(coords[coords.length - 1].x, W);
+    d += ` L ${endX.toFixed(1)},${coords[coords.length - 1].y.toFixed(1)}`;
+
+    const dashAttr = dashArray ? `stroke-dasharray="${dashArray}"` : "";
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-opacity="${opacity.toFixed(
+      2
+    )}" stroke-width="${strokeWidth}" ${dashAttr} stroke-linejoin="round" stroke-linecap="round" />`;
+  }
+
   _buildGraphSvg(
     hvacAction,
     hvacMode,
@@ -996,6 +1181,9 @@ class RoomThermostatCard extends HTMLElement {
       humPoints,
       absHumPoints,
       overlayPoints,
+      setpointHistory,
+      setpointLowHistory,
+      setpointHighHistory,
       ventIntervals,
       actionIntervals,
     } = seriesBundle;
@@ -1170,7 +1358,12 @@ class RoomThermostatCard extends HTMLElement {
     }
 
     let targetSvg = "";
-    if (this._config.show_graph_target && hvacMode !== "off" && attrs) {
+    const setpointMode = normalizeSetpointHistoryMode(this._config.setpoint_history);
+    const useStep = this._config.setpoint_step !== false;
+    const showLine = setpointMode === "line" || setpointMode === "both";
+    const showHist = setpointMode === "history" || setpointMode === "both";
+
+    if (setpointMode !== "off" && hvacMode !== "off" && attrs) {
       const yForTemp = (val) => {
         if (val === undefined || val === null || Number.isNaN(Number(val))) return null;
         const num = Number(val);
@@ -1178,25 +1371,90 @@ class RoomThermostatCard extends HTMLElement {
         return H - ((clamped - lo) / rangeV) * (H - 16) - 6;
       };
 
-      if (isDualSetpointMode(hvacMode, attrs)) {
-        const yLow = yForTemp(attrs.target_temp_low);
-        const yHigh = yForTemp(attrs.target_temp_high);
-        if (yLow !== null && yHigh !== null) {
-          const top = Math.min(yLow, yHigh);
-          const height = Math.max(1, Math.abs(yLow - yHigh));
-          targetSvg += `<rect x="0" y="${top.toFixed(1)}" width="${W}" height="${height.toFixed(1)}" fill="#4caf50" fill-opacity="0.06" />`;
+      const isDual = isDualSetpointMode(hvacMode, attrs);
+
+      if (showHist) {
+        const histOpacity = setpointMode === "both" ? 0.34 : 0.58;
+        const histWidth = setpointMode === "both" ? 1.15 : 1.45;
+        if (isDual) {
+          if (setpointLowHistory.length > 0) {
+            targetSvg += this._buildStepSeriesSvg(
+              setpointLowHistory,
+              W,
+              H,
+              minTGlobal,
+              maxTGlobal,
+              spanTGlobal,
+              lo,
+              hi,
+              rangeV,
+              "#ff9800",
+              histOpacity,
+              histWidth,
+              "3 2",
+              useStep
+            );
+          }
+          if (setpointHighHistory.length > 0) {
+            targetSvg += this._buildStepSeriesSvg(
+              setpointHighHistory,
+              W,
+              H,
+              minTGlobal,
+              maxTGlobal,
+              spanTGlobal,
+              lo,
+              hi,
+              rangeV,
+              "#2196f3",
+              histOpacity,
+              histWidth,
+              "3 2",
+              useStep
+            );
+          }
+        } else if (setpointHistory.length > 0) {
+          const histColor = hvacMode === "cool" ? "#2196f3" : "#ff9800";
+          targetSvg += this._buildStepSeriesSvg(
+            setpointHistory,
+            W,
+            H,
+            minTGlobal,
+            maxTGlobal,
+            spanTGlobal,
+            lo,
+            hi,
+            rangeV,
+            histColor,
+            histOpacity,
+            histWidth,
+            "3 2",
+            useStep
+          );
         }
-        if (yLow !== null) {
-          targetSvg += `<line x1="0" y1="${yLow.toFixed(1)}" x2="${W}" y2="${yLow.toFixed(1)}" stroke="#ff9800" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 4" />`;
-        }
-        if (yHigh !== null) {
-          targetSvg += `<line x1="0" y1="${yHigh.toFixed(1)}" x2="${W}" y2="${yHigh.toFixed(1)}" stroke="#2196f3" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 4" />`;
-        }
-      } else {
-        const yTarget = yForTemp(attrs.temperature);
-        if (yTarget !== null) {
-          const tColor = hvacMode === "cool" ? "#2196f3" : "#ff9800";
-          targetSvg += `<line x1="0" y1="${yTarget.toFixed(1)}" x2="${W}" y2="${yTarget.toFixed(1)}" stroke="${tColor}" stroke-opacity="0.5" stroke-width="1.2" stroke-dasharray="4 4" />`;
+      }
+
+      if (showLine) {
+        if (isDual) {
+          const yLow = yForTemp(attrs.target_temp_low);
+          const yHigh = yForTemp(attrs.target_temp_high);
+          if (yLow !== null && yHigh !== null) {
+            const top = Math.min(yLow, yHigh);
+            const height = Math.max(1, Math.abs(yLow - yHigh));
+            targetSvg += `<rect x="0" y="${top.toFixed(1)}" width="${W}" height="${height.toFixed(1)}" fill="#4caf50" fill-opacity="0.06" />`;
+          }
+          if (yLow !== null) {
+            targetSvg += `<line x1="0" y1="${yLow.toFixed(1)}" x2="${W}" y2="${yLow.toFixed(1)}" stroke="#ff9800" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 4" />`;
+          }
+          if (yHigh !== null) {
+            targetSvg += `<line x1="0" y1="${yHigh.toFixed(1)}" x2="${W}" y2="${yHigh.toFixed(1)}" stroke="#2196f3" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 4" />`;
+          }
+        } else {
+          const yTarget = yForTemp(attrs.temperature);
+          if (yTarget !== null) {
+            const tColor = hvacMode === "cool" ? "#2196f3" : "#ff9800";
+            targetSvg += `<line x1="0" y1="${yTarget.toFixed(1)}" x2="${W}" y2="${yTarget.toFixed(1)}" stroke="${tColor}" stroke-opacity="0.5" stroke-width="1.2" stroke-dasharray="4 4" />`;
+          }
         }
       }
     }
@@ -1291,7 +1549,24 @@ class RoomThermostatCard extends HTMLElement {
     }
   }
 
-  _buildSensorRows(entity) {
+  _resolveInlineAbsHumidityValue(entity, absHumidityEntity) {
+    const mode = this._config.show_abs_humidity_inline ?? "auto";
+    if (mode === false) return null;
+
+    const attrs = entity?.attributes || {};
+    let rawVal = null;
+    if (absHumidityEntity && this._hass?.states?.[absHumidityEntity]) {
+      rawVal = this._hass.states[absHumidityEntity].state;
+    } else if (isValidTempAttr(attrs.current_absolute_humidity)) {
+      rawVal = attrs.current_absolute_humidity;
+    }
+    if (rawVal === null || rawVal === undefined) return null;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) return null;
+    return `${num.toFixed(1).replace(".", ",")}g/m³`;
+  }
+
+  _buildSensorRows(entity, absHumidityEntity) {
     const attrs = entity.attributes;
     const rows = [];
 
@@ -1344,9 +1619,20 @@ class RoomThermostatCard extends HTMLElement {
     }
 
     if (this._config.show_humidity && attrs.current_humidity !== undefined) {
+      const relStr = `${Math.round(Number(attrs.current_humidity))}%`;
+      const absStr = this._resolveInlineAbsHumidityValue(entity, absHumidityEntity);
+      const isDual = isDualSetpointMode(entity.state, attrs);
+      const hasExtraSensors = Array.isArray(this._config.sensors) && this._config.sensors.length > 0;
+      const forceRow = this._config.force_row;
+      const tightLayout = forceRow === true && (isDual || hasExtraSensors);
+
+      const valueHtml = absStr
+        ? `${relStr} <span class="abs-hum-inline${tightLayout ? " compact" : ""}">${absStr}</span>`
+        : relStr;
+
       rows.push({
         name: "Pára",
-        value: `${Math.round(Number(attrs.current_humidity))}%`,
+        value: valueHtml,
         entity_id: attrs.humidity_sensor || this._config.entity,
       });
     }
@@ -1384,6 +1670,7 @@ class RoomThermostatCard extends HTMLElement {
       this._config.cheap_energy_entity,
       this._config.cheap_energy_color,
       this._config.cheap_energy_style,
+      this._config.show_abs_humidity_inline,
       entity.state,
       attrs.hvac_action,
       attrs.preset_mode,
@@ -1392,6 +1679,7 @@ class RoomThermostatCard extends HTMLElement {
       attrs.target_temp_high,
       attrs.current_temperature,
       attrs.current_humidity,
+      attrs.current_absolute_humidity,
       attrs.humidity_sensor,
       attrs.absolute_humidity_sensor,
       hasHumiditySensor,
@@ -1407,6 +1695,8 @@ class RoomThermostatCard extends HTMLElement {
       this._config.arrow_size,
       this._config.show_graph,
       this._config.show_graph_target,
+      this._config.setpoint_history,
+      this._config.setpoint_step,
       this._config.show_graph_ventilation,
       this._config.show_graph_humidity,
       this._config.graph_humidity_color,
@@ -1428,6 +1718,9 @@ class RoomThermostatCard extends HTMLElement {
       lastPt ? `${Math.round(lastPt.t / 30000)}:${lastPt.v}` : "",
       seriesBundle?.humPoints?.length || 0,
       seriesBundle?.absHumPoints?.length || 0,
+      seriesBundle?.setpointHistory?.length || 0,
+      seriesBundle?.setpointLowHistory?.length || 0,
+      seriesBundle?.setpointHighHistory?.length || 0,
       overlayPts.length,
       lastOverlayPt ? `${Math.round(lastOverlayPt.t / 30000)}:${lastOverlayPt.v}` : "",
       seriesBundle?.ventIntervals?.length || 0,
@@ -1465,7 +1758,7 @@ class RoomThermostatCard extends HTMLElement {
     const absHumidityEntity = this._resolveAbsoluteHumidityEntity(entity);
     const hasAbsHumiditySensor = Boolean(absHumidityEntity);
     const cheapEnergyActive = this._isCheapEnergyActive();
-    const rows = this._buildSensorRows(entity);
+    const rows = this._buildSensorRows(entity, absHumidityEntity);
     const seriesBundle = this._config.show_graph
       ? this._getAnchoredSeries(entity, humidityEntity, absHumidityEntity)
       : null;
@@ -1644,6 +1937,20 @@ class RoomThermostatCard extends HTMLElement {
           font-weight: 500;
           white-space: nowrap;
           text-align: left;
+        }
+        .abs-hum-inline {
+          color: var(--secondary-text-color);
+          font-size: 0.88em;
+          font-weight: 400;
+          margin-left: 2px;
+        }
+        .abs-hum-inline.compact {
+          display: none;
+        }
+        @container (max-width: 240px) {
+          .abs-hum-inline {
+            display: none;
+          }
         }
         .controls {
           display: flex;
@@ -2031,10 +2338,19 @@ class RoomThermostatCardEditor extends HTMLElement {
       const v = c[k];
       if (el.type === "checkbox") {
         const defaultChecked =
-          k === "show_header" || k === "show_action" || k === "show_humidity";
+          k === "show_header" ||
+          k === "show_action" ||
+          k === "show_humidity" ||
+          k === "setpoint_step";
         el.checked = v === undefined ? defaultChecked : Boolean(v);
       } else if (type === "force_row") {
         el.value = v === true ? "true" : v === false ? "false" : "auto";
+      } else if (type === "inline_abs_hum") {
+        el.value = v === true ? "true" : v === false ? "false" : "auto";
+      } else if (k === "setpoint_history") {
+        el.value = normalizeSetpointHistoryMode(
+          v !== undefined ? v : c.show_graph_target ? "line" : "off"
+        );
       } else {
         el.value = v ?? "";
       }
@@ -2060,8 +2376,13 @@ class RoomThermostatCardEditor extends HTMLElement {
     const c = this._config || {};
     const ventStyle = c.graph_ventilation_style || "gradient";
     const forceRow = c.force_row ?? "auto";
+    const inlineAbsHum = c.show_abs_humidity_inline ?? "auto";
     const themeMode = c.theme || "auto";
     const cheapStyle = c.cheap_energy_style || "glow";
+    const setpointHistory = normalizeSetpointHistoryMode(
+      c.setpoint_history !== undefined ? c.setpoint_history : c.show_graph_target ? "line" : "off"
+    );
+    const setpointStep = c.setpoint_step !== false;
 
     const colorField = (label, key, fallback, placeholder = "") => {
       const val = c[key] || fallback;
@@ -2121,6 +2442,13 @@ class RoomThermostatCardEditor extends HTMLElement {
         <label>Lépésköz (°C)
           <input data-k="step" data-type="number" type="number" step="0.1" value="${c.step ?? 0.1}">
         </label>
+        <label>Abszolút pára a Pára sorban
+          <select data-k="show_abs_humidity_inline" data-type="inline_abs_hum">
+            <option value="auto" ${inlineAbsHum === "auto" ? "selected" : ""}>auto (ha elfér)</option>
+            <option value="true" ${inlineAbsHum === true ? "selected" : ""}>true (mindig)</option>
+            <option value="false" ${inlineAbsHum === false ? "selected" : ""}>false (kikapcsolva)</option>
+          </select>
+        </label>
 
         <div class="section full">Olcsó energia jelzés</div>
         <label>Entitás (binary_sensor / input_boolean)
@@ -2145,11 +2473,19 @@ class RoomThermostatCardEditor extends HTMLElement {
 
         <div class="section full">Háttérgrafikon</div>
         <label class="row"><input data-k="show_graph" data-type="bool" type="checkbox" ${c.show_graph ? "checked" : ""}> Grafikon</label>
-        <label class="row"><input data-k="show_graph_target" data-type="bool" type="checkbox" ${c.show_graph_target ? "checked" : ""}> Célvonalak</label>
         <label class="row"><input data-k="show_graph_ventilation" data-type="bool" type="checkbox" ${c.show_graph_ventilation ? "checked" : ""}> Szellőztetés</label>
         <label class="row"><input data-k="show_graph_hvac_action" data-type="bool" type="checkbox" ${c.show_graph_hvac_action ? "checked" : ""}> Fűtés/hűtés aktivitás</label>
         <label class="row"><input data-k="show_graph_humidity" data-type="bool" type="checkbox" ${c.show_graph_humidity ? "checked" : ""}> Relatív pára-grafikon</label>
         <label class="row"><input data-k="show_graph_absolute_humidity" data-type="bool" type="checkbox" ${c.show_graph_absolute_humidity ? "checked" : ""}> Abszolút pára-grafikon</label>
+        <label>Célérték megjelenítése (setpoint_history)
+          <select data-k="setpoint_history">
+            <option value="off" ${setpointHistory === "off" ? "selected" : ""}>off (kikapcsolva)</option>
+            <option value="line" ${setpointHistory === "line" ? "selected" : ""}>line (aktuális szaggatott vonal)</option>
+            <option value="history" ${setpointHistory === "history" ? "selected" : ""}>history (historikus sorozat)</option>
+            <option value="both" ${setpointHistory === "both" ? "selected" : ""}>both (historikus + aktuális)</option>
+          </select>
+        </label>
+        <label class="row"><input data-k="setpoint_step" data-type="bool" type="checkbox" ${setpointStep ? "checked" : ""}> Lépcsős (step) célérték</label>
         <label>Szellőztetés stílus
           <select data-k="graph_ventilation_style">
             <option value="gradient" ${ventStyle === "gradient" ? "selected" : ""}>gradient</option>
@@ -2198,6 +2534,9 @@ class RoomThermostatCardEditor extends HTMLElement {
       if (type === "force_row") {
         return el.value === "true" ? true : el.value === "false" ? false : "auto";
       }
+      if (type === "inline_abs_hum") {
+        return el.value === "true" ? true : el.value === "false" ? false : "auto";
+      }
       return el.value;
     };
 
@@ -2221,7 +2560,18 @@ class RoomThermostatCardEditor extends HTMLElement {
         this._scheduleEmit({ [key]: val }, el.type === "checkbox");
       });
       el.addEventListener("change", () => {
-        this._scheduleEmit({ [key]: parseElValue(el) }, true);
+        const val = parseElValue(el);
+        if (key === "setpoint_history") {
+          this._scheduleEmit(
+            {
+              setpoint_history: val,
+              show_graph_target: val === "line" || val === "both",
+            },
+            true
+          );
+        } else {
+          this._scheduleEmit({ [key]: val }, true);
+        }
       });
     });
 

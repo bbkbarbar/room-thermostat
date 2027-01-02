@@ -235,6 +235,9 @@ sensors:
 | `cheap_energy_style` | Nem | `"glow"` | Megjelenítési mód: `"glow"` (külső ragyogás), `"border"` (külső `outline` keret) vagy `"both"`. |
 | `show_graph` | Nem | `false` | Háttérbe simuló, simított hőmérséklet-grafikon megjelenítése a gombok feletti területen. |
 | `show_graph_target` | Nem | `false` | Célhőmérséklet szaggatott vonalainak megjelenítése a grafikonon (`off` módban rejtett; ha kívül esik a tartományon, a szélére rögzül). |
+| `setpoint_history` | Nem | `"line"` | Célérték-megjelenítés módja: `"off"`, `"line"` (aktuális szaggatott vonal), `"history"` (historikus sorozat) vagy `"both"` (historikus + aktuális). |
+| `setpoint_step` | Nem | `true` | Lépcsős (`stepAfter`) illesztés a historikus célérték-sorozathoz, ablakhatár-előtti carry-forward kitöltéssel. |
+| `show_abs_humidity_inline` | Nem | `"auto"` | Abszolút páratartalom kiírása a `Pára:` sorban (`"auto"` = ha elfér, `true`, `false`). |
 | `show_graph_ventilation` | Nem | `false` | Visszamenőleges szellőztetési időszakok jelölése a grafikonon. |
 | `show_graph_humidity` | Nem | `false` | Opcionális relatív páratartalom-grafikon a háttérben (csak ha van páratartalom-szenzor a termosztáthoz/kártyához). |
 | `graph_humidity_color` | Nem | `"#00bcd4"` | A relatív páratartalom-grafikon vonal- és kitöltésszíne (HEX vagy CSS szín). |
@@ -300,6 +303,11 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 ---
 
 ## Változásnapló (Changelog)
+
+### `v2.0.8` (2027-01-02)
+* **Hozzáadva:** Historikus és lépcsős (`step`) célérték-megjelenítés a grafikonon (`setpoint_history`: `off` | `line` | `history` | `both`, `setpoint_step`), carry-forward ablakhatár-kitöltéssel és dual-setpoint (`target_temp_low` / `target_temp_high`) támogatással.
+* **Hozzáadva:** Inline abszolút páratartalom megjelenítés a `Pára:` sorban (`show_abs_humidity_inline`: `auto` | `true` | `false`, pl. `53% 10,9g/m³`), ha van abszolút páratartalom-szenzor és a kártya mérete engedi.
+* **Módosítva:** A vizuális kártyaszerkesztő (`RoomThermostatCardEditor`) és a kártya opciók táblázata frissítve az új beállításokkal.
 
 ### `v2.0.7` (2027-01-02)
 * **Javítás:** `room-thermostat-card` HVAC-aktivitási és szellőztetési sávok lezárása, valamint a `GRAPH_CACHE` érvénytelenítése élő `hvac_action` / szellőztetés váltáskor; akadásmentesebb, fókuszvesztés-mentes `RoomThermostatCardEditor` (draft-állapot és debounce-olt `config-changed`).
