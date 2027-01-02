@@ -301,6 +301,9 @@ Az integráció az alábbi hasznos attribútumokat publikálja automatizálások
 
 ## Változásnapló (Changelog)
 
+### `v2.0.7` (2027-01-02)
+* **Javítás:** `room-thermostat-card` HVAC-aktivitási és szellőztetési sávok lezárása, valamint a `GRAPH_CACHE` érvénytelenítése élő `hvac_action` / szellőztetés váltáskor; akadásmentesebb, fókuszvesztés-mentes `RoomThermostatCardEditor` (draft-állapot és debounce-olt `config-changed`).
+
 ### `v2.0.6` (2027-01-01)
 * **Fejlesztés:** Kártya UI config-ja újragondolva
 

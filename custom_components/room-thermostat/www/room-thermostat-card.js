@@ -179,6 +179,8 @@ class RoomThermostatCard extends HTMLElement {
     this._historyEndMs = 0;
     this._lastGraphFetch = 0;
     this._graphFetchKey = null;
+    this._lastObservedAction = null;
+    this._lastObservedVent = false;
     this._isVisible = true;
     this._isDark = true;
     this._themeObserver = null;
@@ -361,6 +363,8 @@ class RoomThermostatCard extends HTMLElement {
     };
     this._renderedKey = null;
     this._lastGraphFetch = 0;
+    this._lastObservedAction = null;
+    this._lastObservedVent = false;
     if (this._hass) {
       this._maybeFetchGraph();
       this._render();
@@ -370,6 +374,31 @@ class RoomThermostatCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    const entity = this._getEntity();
+    const attrs = entity?.attributes || {};
+    const liveAction =
+      attrs.hvac_action === "heating" || attrs.hvac_action === "cooling"
+        ? attrs.hvac_action
+        : "idle";
+    const liveVent = Boolean(
+      attrs.preset_mode === "ventilation" ||
+        (Array.isArray(attrs.triggered_openings) &&
+          attrs.triggered_openings.length > 0)
+    );
+
+    if (
+      this._config.show_graph &&
+      (this._lastObservedAction !== null && liveAction !== this._lastObservedAction ||
+        liveVent !== this._lastObservedVent)
+    ) {
+      if (this._graphFetchKey) {
+        GRAPH_CACHE.delete(this._graphFetchKey);
+      }
+      this._lastGraphFetch = 0;
+    }
+    this._lastObservedAction = liveAction;
+    this._lastObservedVent = liveVent;
+
     if (this._isVisible) {
       this._maybeFetchGraph();
     }
@@ -789,8 +818,13 @@ class RoomThermostatCard extends HTMLElement {
       (Array.isArray(attrs.triggered_openings) && attrs.triggered_openings.length > 0);
 
     const ventIntervals = this._ventIntervals.map((iv, idx) => {
-      if (idx === this._ventIntervals.length - 1 && (iv.ongoing || isCurrentlyVent)) {
-        return { start: iv.start, end: Math.max(iv.end, now), ongoing: true };
+      if (idx === this._ventIntervals.length - 1) {
+        if (isCurrentlyVent) {
+          return { start: iv.start, end: Math.max(iv.end, now), ongoing: true };
+        }
+        if (iv.ongoing) {
+          return { start: iv.start, end: Math.min(iv.end, now), ongoing: false };
+        }
       }
       return iv;
     });
@@ -805,11 +839,13 @@ class RoomThermostatCard extends HTMLElement {
         : null;
 
     const actionIntervals = this._actionIntervals.map((iv, idx) => {
-      if (
-        idx === this._actionIntervals.length - 1 &&
-        (iv.ongoing || iv.action === liveAction)
-      ) {
-        return { ...iv, end: Math.max(iv.end, now), ongoing: true };
+      if (idx === this._actionIntervals.length - 1) {
+        if (liveAction && iv.action === liveAction) {
+          return { ...iv, end: Math.max(iv.end, now), ongoing: true };
+        }
+        if (iv.ongoing) {
+          return { ...iv, end: Math.min(iv.end, now), ongoing: false };
+        }
       }
       return iv;
     });
@@ -1395,10 +1431,14 @@ class RoomThermostatCard extends HTMLElement {
       overlayPts.length,
       lastOverlayPt ? `${Math.round(lastOverlayPt.t / 30000)}:${lastOverlayPt.v}` : "",
       seriesBundle?.ventIntervals?.length || 0,
-      lastVent && lastVent.ongoing ? Math.round(lastVent.end / 60000) : 0,
+      lastVent
+        ? `${lastVent.ongoing ? 1 : 0}:${Math.round(lastVent.end / 60000)}`
+        : "",
       seriesBundle?.actionIntervals?.length || 0,
       lastAction
-        ? `${lastAction.action}:${lastAction.ongoing ? Math.round(lastAction.end / 60000) : 0}`
+        ? `${lastAction.action}:${lastAction.ongoing ? 1 : 0}:${Math.round(
+            lastAction.end / 60000
+          )}`
         : "",
       rows,
     ]);
